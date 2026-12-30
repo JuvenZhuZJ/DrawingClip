@@ -393,7 +393,8 @@ namespace DrawingClip
                 PromptStatus status = pick.Run();
                 if (pick.Finished) return band;
                 if (status == PromptStatus.OK && watch.ElapsedMilliseconds < 500) continue; // 雙擊的第二下，不是選控制點
-                if (status != PromptStatus.OK || pick.Handle < 0) return null;
+                if (status != PromptStatus.OK) return null;
+                if (pick.Handle < 0) continue; // 沒點在控制點上
 
                 // 先當作「按住拖動」；若放開時滑鼠幾乎沒動，就是點選，改為移動後再點一下放下
                 if (pick.Handle == RangeJig.DeleteHandle || pick.Handle == RangeJig.MoveHandle || pick.Handle == RangeJig.EyeHandle)

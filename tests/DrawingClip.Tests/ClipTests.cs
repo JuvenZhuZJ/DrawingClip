@@ -129,29 +129,15 @@ public class ClipTests
         Assert.True(touching.Clip(Line(0, 0, 200, 0)).FullyVisible);
     }
 
-    [Fact]
-    public void FrameHitTest()
-    {
-        Assert.Equal(new[] { 0, 1, 2, 3 }, Band.Corners().Select(c => Band.HitTest(c, 2)));
-        Assert.Equal(4, Band.HitTest(new(50, -11), 2)); Assert.Equal(5, Band.HitTest(new(101, 0), 2));
-        Assert.Equal(6, Band.HitTest(new(50, 9), 2)); Assert.Equal(7, Band.HitTest(new(-1, 0), 2));
-        Assert.Equal(8, Band.HitTest(new(50, 0), 2)); Assert.Equal(-1, Band.HitTest(new(50, 30), 2));
-        Assert.Equal(8, Band.HitTest(new(50, 0), 500)); // 縮得很小時仍可移動
-    }
-
     [Theory]
-    [InlineData(98, 8.5, 2, 100, 10)]     // 吸到角
-    [InlineData(30, 11, 6, 30, 10)]       // 吸到邊
-    [InlineData(51, 12, 6, 50, 10)]       // 靠近中點時吸到中點
-    [InlineData(51, 1, 8, 50, 0)]         // 吸到中心
-    [InlineData(30, 0, 8, 30, 0)]         // 框內：移動，不吸附
-    [InlineData(200, 90, 2, 200, 90)]     // 很遠：抓最近的角，不吸附
-    [InlineData(50, -300, 4, 50, -300)]
-    public void GrabAlwaysFindsAHandle(double x, double y, int handle, double mx, double my)
-    {
-        Assert.Equal(handle, Band.Grab(new(x, y), 3, out Pt m));
-        Near(mx, my, m);
-    }
+    [InlineData(99, 8.5, 2)]    // 角
+    [InlineData(51, -11, 4)]    // 邊的中點
+    [InlineData(51, 1, 8)]      // 中心
+    [InlineData(94, 8.5, -1)]   // 靠近但不在控制點上
+    [InlineData(30, 10, -1)]    // 邊上其他位置
+    [InlineData(30, 0, -1)]     // 框內其他位置
+    [InlineData(200, 90, -1)]
+    public void HandleOnlyUnderTheCursor(double x, double y, int handle) => Assert.Equal(handle, Band.HandleAt(new(x, y), 3));
 
     [Fact]
     public void FlipMovesToTheOtherSideOfAnEdge()

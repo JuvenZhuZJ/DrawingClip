@@ -82,27 +82,6 @@ namespace DrawingClip.Geometry
 
         private Pt At(double u, double v) => new Pt(_ax + u * _ux - v * _uy, _ay + u * _uy + v * _ux);
 
-        /// <summary>
-        /// 可拖動的部位：0-3 為角 (同 <see cref="Corners"/> 順序)，4-7 為邊 (自角 0 起依序)，8 為框內 (移動整個框)，-1 為沒點中。
-        /// </summary>
-        public int HitTest(Pt p, double tolerance)
-        {
-            Pt[] c = Corners();
-            // 框很小時縮小容差，讓框內仍可點選移動
-            double tol = Math.Min(tolerance, Math.Min(_length, Width) / 4);
-            int best = -1;
-            double distance = tolerance;
-            for (int i = 0; i < 4; i++)
-                if (p.DistanceXY(c[i]) <= (Contains(p) ? tol : distance)) { best = i; distance = p.DistanceXY(c[i]); }
-            if (best >= 0) return best;
-            for (int i = 0; i < 4; i++)
-            {
-                double d = p.DistanceXY(new Piece(Segment.Line(c[i], c[(i + 1) % 4]), 0, 0, 1).Closest(p));
-                if (d <= (Contains(p) ? tol : tolerance) && (best < 0 || d < distance)) { best = 4 + i; distance = d; }
-            }
-            return best >= 0 ? best : Contains(p) ? 8 : -1;
-        }
-
         /// <summary>控制點位置：角、邊的中點、框的中心。</summary>
         public Pt HandlePoint(int handle)
         {
@@ -117,31 +96,14 @@ namespace DrawingClip.Geometry
             }
         }
 
-        /// <summary>
-        /// 目前游標會抓到的部位，一定有結果：靠近邊或角時抓該處，框內其他地方移動整個框，框外則抓最近的控制點。
-        /// </summary>
-        /// <param name="magnet">吸附後的位置；不在吸附距離內時等於 p。</param>
-        public int Grab(Pt p, double radius, out Pt magnet)
+        /// <summary>游標正下方的控制點：0-3 為角 (同 <see cref="Corners"/> 順序)，4-7 為邊的中點，8 為中心；沒有則為 -1。</summary>
+        public int HandleAt(Pt p, double radius)
         {
-            int handle = HitTest(p, radius);
-            magnet = p;
-            if (handle >= 0 && handle < 4) magnet = HandlePoint(handle);
-            else if (handle >= 4 && handle < 8)
-            {
-                Pt[] c = Corners();
-                int i = handle - 4;
-                magnet = p.DistanceXY(HandlePoint(handle)) <= radius
-                    ? HandlePoint(handle)
-                    : new Piece(Segment.Line(c[i], c[(i + 1) % 4]), 0, 0, 1).Closest(p);
-            }
-            else if (handle == 8 && p.DistanceXY(HandlePoint(8)) <= Math.Min(radius, Math.Min(_length, Width) / 4)) magnet = HandlePoint(8);
-            if (handle >= 0) return handle;
-
-            double best = double.MaxValue;
-            for (int i = 0; i < 8; i++)
+            int handle = -1;
+            for (int i = 0; i < 9; i++)
             {
                 double d = p.DistanceXY(HandlePoint(i));
-                if (d < best) { best = d; handle = i; }
+                if (d <= radius) { radius = d; handle = i; }
             }
             return handle;
         }

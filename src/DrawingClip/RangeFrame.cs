@@ -72,7 +72,7 @@ namespace DrawingClip
     }
 
     /// <summary>
-    /// 調整範圍框的兩個步驟共用此拖曳器：先「選控制點」(靠近時吸附並變紅)，再「拖動」。
+    /// 調整範圍框的兩個步驟共用此拖曳器：先「選控制點」(游標在控制點上時變色)，再「拖動」。
     /// </summary>
     internal sealed class RangeJig : DrawJig
     {
@@ -134,7 +134,6 @@ namespace DrawingClip
             return n * RibbonUi.DpiScale() * RangeFrame.ViewHeight() / Math.Max(height, 1);
         }
 
-        private const double IconReach = 13; // 圖示的點選半徑 (像素)
         private double Grip => Pixels(Math.Max(3, Math.Min((int)_gripSize, 12)));
 
         public PromptStatus Run()
@@ -187,20 +186,24 @@ namespace DrawingClip
             return new Pt(middle.X + n.X * offset, middle.Y + n.Y * offset);
         }
 
+        /// <summary>游標正下方的控制點或圖示，沒有則為 -1；只是靠近不算。</summary>
         private int Grab(Pt p, out Pt magnet)
         {
+            double reach = Grip * 2 + Pixels(1);
             for (int i = 0; i < 4; i++)
             {
                 magnet = FlipPoint(i);
-                if (p.DistanceXY(magnet) <= Pixels(IconReach)) return FlipHandle + i;
+                if (p.DistanceXY(magnet) <= reach) return FlipHandle + i;
             }
             magnet = EyePoint();
-            if (p.DistanceXY(magnet) <= Pixels(IconReach)) return EyeHandle;
+            if (p.DistanceXY(magnet) <= reach) return EyeHandle;
             magnet = MovePoint();
-            if (p.DistanceXY(magnet) <= Pixels(IconReach)) return MoveHandle;
+            if (p.DistanceXY(magnet) <= reach) return MoveHandle;
             magnet = DeletePoint();
-            if (p.DistanceXY(magnet) <= Pixels(IconReach)) return DeleteHandle;
-            return _start.Grab(p, Pixels(25), out magnet);
+            if (p.DistanceXY(magnet) <= reach) return DeleteHandle;
+            int handle = _start.HandleAt(p, Grip * 1.6 + Pixels(1));
+            magnet = handle < 0 ? p : _start.HandlePoint(handle);
+            return handle;
         }
 
         private void OnPointFilter(object sender, PointFilterEventArgs e)
@@ -218,7 +221,7 @@ namespace DrawingClip
         {
             var options = new JigPromptPointOptions(_dragging
                 ? Tr("\n移到新位置 (可使用目前開啟的物件鎖點)，點一下放下: ", "\nMove to the new position (your running object snaps work) and click: ")
-                : Tr("\n點方塊調整、框內移動、雙箭頭翻到另一側、十字箭頭連同物件移動、眼睛暫時顯示、叉叉刪除，按 Enter 完成: ", "\nSquares resize, inside moves the frame, double arrows flip, four-way arrow moves the objects too, eye shows everything or crops again, X deletes. Press Enter when done: "))
+                : Tr("\n點方塊調整、中央方塊移動、雙箭頭翻到另一側、十字箭頭連同物件移動、眼睛暫時顯示、叉叉刪除，按 Enter 完成: ", "\nSquares resize, the center square moves the frame, double arrows flip, four-way arrow moves the objects too, eye shows everything or crops again, X deletes. Press Enter when done: "))
             {
                 UserInputControls = UserInputControls.Accept3dCoordinates
                     | (_dragging ? 0 : UserInputControls.NullResponseAccepted)
