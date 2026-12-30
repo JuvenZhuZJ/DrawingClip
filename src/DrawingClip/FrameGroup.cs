@@ -1,100 +1,58 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
-using Autodesk.AutoCAD.EditorInput;
-using CadApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
 
 namespace DrawingClip
 {
     /// <summary>
-    /// 剖面框的物件在選取時視為一組：選到一個就選取全部，包括隱藏的部分，移動時不會漏掉。
-    /// 只存在記憶體，不建立 AutoCAD 群組，不寫入圖檔；刪除剖面框後仍保留，直到解散或關閉圖檔。
+    /// 將剖面框的物件組成一般的 AutoCAD 群組，移動時不會漏掉隱藏的部分。
+    /// 群組會存入圖檔，刪除剖面框後仍保留，由使用者自行解散 (UNGROUP)；和剖面框在同一個復原步驟。
     /// </summary>
     internal static class FrameGroup
     {
-        private static readonly Dictionary<Document, IReadOnlyList<HashSet<ObjectId>>> Groups = new Dictionary<Document, IReadOnlyList<HashSet<ObjectId>>>();
-        private static bool _adding;
-
-        public static IReadOnlyList<HashSet<ObjectId>> Get(Document doc) =>
-            Groups.TryGetValue(doc, out var groups) ? groups : new HashSet<ObjectId>[0];
-
-        /// <summary>設定圖檔的所有群組。清單和其中的集合都不會再修改，因此可直接留作復原紀錄。</summary>
-        public static void Set(Document doc, IReadOnlyList<HashSet<ObjectId>> groups)
-        {
-            bool had = Groups.Remove(doc);
-            if (groups.Count > 0) Groups[doc] = groups;
-            if (had == groups.Count > 0) return;
-            if (had)
-            {
-                try { doc.Editor.SelectionAdded -= OnSelectionAdded; }
-                catch (System.Exception) { } // 圖檔關閉中，編輯器可能已不存在
-                if (Groups.Count == 0) CadApp.DocumentManager.DocumentToBeDestroyed -= OnDocumentToBeDestroyed;
-            }
-            else
-            {
-                doc.Editor.SelectionAdded += OnSelectionAdded;
-                if (Groups.Count == 1) CadApp.DocumentManager.DocumentToBeDestroyed += OnDocumentToBeDestroyed;
-            }
-        }
-
-        /// <summary>組成一組；已同屬一組時不重複建立。傳回 true 表示建立了新的一組。</summary>
+        /// <summary>組成群組；物件已同屬一個群組時不重複建立。傳回 true 表示建立了新群組。</summary>
         public static bool Create(Document doc, IReadOnlyCollection<ObjectId> ids)
         {
-            var groups = Get(doc);
-            if (ids.Count < 2 || groups.Any(g => g.IsSupersetOf(ids))) return false;
-            Set(doc, groups.Concat(new[] { new HashSet<ObjectId>(ids) }).ToArray());
-            return true;
+            if (ids.Count < 2) return false;
+            using (Transaction tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                if (GroupsWithAll(tr, ids).Any()) return false;
+                var groups = (DBDictionary)tr.GetObject(doc.Database.GroupDictionaryId, OpenMode.ForWrite);
+                var group = new Group("DrawingClip", true);
+                groups.SetAt("*", group); // 匿名群組
+                tr.AddNewlyCreatedDBObject(group, true);
+                using (var members = new ObjectIdCollection(ids.ToArray())) group.Append(members);
+                tr.Commit();
+                return true;
+            }
         }
 
-        /// <summary>將新物件加入 existing 所屬的一組；該組已解散時不做任何事。</summary>
+        /// <summary>將新物件加入剖面框原有物件所屬的群組。</summary>
         public static void Extend(Document doc, IReadOnlyCollection<ObjectId> existing, IEnumerable<ObjectId> added)
         {
-            var groups = Get(doc);
-            HashSet<ObjectId> own = groups.FirstOrDefault(g => g.IsSupersetOf(existing));
-            if (own != null) Set(doc, groups.Select(g => g == own ? new HashSet<ObjectId>(g.Concat(added)) : g).ToArray());
-        }
-
-        /// <summary>解散包含任一物件的所有組，傳回解散的數量。</summary>
-        public static int Dissolve(Document doc, ICollection<ObjectId> ids)
-        {
-            var groups = Get(doc);
-            var rest = groups.Where(g => !g.Overlaps(ids)).ToArray();
-            if (rest.Length < groups.Count) Set(doc, rest);
-            return groups.Count - rest.Length;
-        }
-
-        public static void ClearAll()
-        {
-            foreach (Document doc in Groups.Keys.ToArray()) Set(doc, new HashSet<ObjectId>[0]);
-        }
-
-        /// <summary>和 AutoCAD 的群組相同，以 PICKSTYLE (Ctrl+Shift+A) 開關。</summary>
-        public static bool Enabled => (Convert.ToInt32(CadApp.GetSystemVariable("PICKSTYLE")) & 1) != 0;
-
-        private static void OnSelectionAdded(object sender, SelectionAddedEventArgs e)
-        {
-            if (_adding) return;
-            _adding = true;
-            try
+            using (Transaction tr = doc.Database.TransactionManager.StartTransaction())
             {
-                Document doc = ((Editor)sender).Document;
-                // 本外掛自己的選取 (例如再新增一個剖面框) 只取使用者選到的物件
-                if (e.AddedObjects == null || e.AddedObjects.Count == 0 || !Enabled
-                    || (doc.CommandInProgress ?? "").StartsWith("DRAWINGCLIP", StringComparison.OrdinalIgnoreCase)) return;
-                ObjectId[] picked = e.AddedObjects.GetObjectIds();
-                var known = new HashSet<ObjectId>(picked);
-                if (e.Selection != null) known.UnionWith(e.Selection.GetObjectIds());
-                foreach (HashSet<ObjectId> group in Get(doc))
-                    if (group.Overlaps(picked))
-                        foreach (ObjectId id in group)
-                            if (!id.IsErased && known.Add(id)) e.Add(new SelectedObject(id, SelectionMethod.NonGraphical, IntPtr.Zero));
+                Group group = GroupsWithAll(tr, existing.Where(id => !id.IsErased).ToArray()).FirstOrDefault();
+                if (group == null) return; // 已由使用者解散
+                var members = new HashSet<ObjectId>(group.GetAllEntityIds());
+                ObjectId[] missing = added.Where(id => !members.Contains(id)).ToArray();
+                if (missing.Length == 0) return;
+                group.UpgradeOpen();
+                using (var append = new ObjectIdCollection(missing)) group.Append(append);
+                tr.Commit();
             }
-            catch (System.Exception) { } // 不影響一般選取
-            finally { _adding = false; }
         }
 
-        private static void OnDocumentToBeDestroyed(object sender, DocumentCollectionEventArgs e) => Set(e.Document, new HashSet<ObjectId>[0]);
+        private static IEnumerable<Group> GroupsWithAll(Transaction tr, IReadOnlyCollection<ObjectId> ids)
+        {
+            if (ids.Count == 0) yield break;
+            var reactors = tr.GetObject(ids.First(), OpenMode.ForRead).GetPersistentReactorIds();
+            if (reactors == null) yield break;
+            foreach (ObjectId id in reactors)
+                if (!id.IsNull && !id.IsErased && tr.GetObject(id, OpenMode.ForRead) is Group group
+                    && new HashSet<ObjectId>(group.GetAllEntityIds()).IsSupersetOf(ids))
+                    yield return group;
+        }
     }
 }
