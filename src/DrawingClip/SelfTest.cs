@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using DrawingClip.Geometry;
 using CadApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
+using static DrawingClip.Lang;
 
 namespace DrawingClip
 {
@@ -26,7 +27,7 @@ namespace DrawingClip
             if (db.CurrentSpaceId != SymbolUtilityServices.GetBlockModelSpaceId(db)
                 || !ed.CurrentUserCoordinateSystem.IsEqualTo(Matrix3d.Identity) || !IsModelSpaceEmpty(db))
             {
-                ed.WriteMessage("\nDRAWINGCLIPTEST 會新增圖形，請在新的空白圖、模型空間及世界 UCS 中執行。");
+                ed.WriteMessage(Tr("\nDRAWINGCLIPTEST 會新增圖形，請在新的空白圖、模型空間及世界 UCS 中執行。", "\nDRAWINGCLIPTEST adds geometry. Run it in a new, empty drawing, in model space with the World UCS."));
                 return;
             }
 
@@ -45,7 +46,7 @@ namespace DrawingClip
             void Check(string name, bool ok)
             {
                 if (!ok) failed++;
-                ed.WriteMessage($"\n[{(ok ? "通過" : "失敗")}] {name}");
+                ed.WriteMessage(Tr($"\n[{(ok ? "通過" : "失敗")}] {name}", $"\n[{(ok ? "PASS" : "FAIL")}] {name}"));
             }
             bool Snaps(string mode, double x, double y, double dx, double dy)
             {
@@ -61,82 +62,82 @@ namespace DrawingClip
             // 完整顯示時這些位置都必須抓得到，否則後面「抓不到」的檢查沒有意義
             void CheckFull(string when)
             {
-                Check(when + "：直線原端點可鎖", Snaps("_end", 20, 50, 0, -0.3));
-                Check(when + "：帶外交點可鎖", Snaps("_int", 20, 30, 0.2, 0.2));
-                Check(when + "：緊鄰邊界外的交點可鎖", Snaps("_int", 20, 10.4, 0.2, -0.2));
-                Check(when + "：帶外線段可選取", Picked(20, 40) == 1);
-                Check(when + "：帶外圖塊內容可選取", Picked(155, 40) == 1);
-                Check(when + "：帶外文字可選取", Picked(62, 42) == 1);
-                Check(when + "：圖塊原端點可鎖", Snaps("_end", 155, 50, 0, -0.3));
-                Check(when + "：切點位置不是端點", !Snaps("_end", 20, 10, 0, -0.3));
+                Check(when + Tr("：直線原端點可鎖", ": original line endpoint snaps"), Snaps("_end", 20, 50, 0, -0.3));
+                Check(when + Tr("：帶外交點可鎖", ": outside intersection snaps"), Snaps("_int", 20, 30, 0.2, 0.2));
+                Check(when + Tr("：緊鄰邊界外的交點可鎖", ": intersection just outside the edge snaps"), Snaps("_int", 20, 10.4, 0.2, -0.2));
+                Check(when + Tr("：帶外線段可選取", ": outside line can be selected"), Picked(20, 40) == 1);
+                Check(when + Tr("：帶外圖塊內容可選取", ": outside block content can be selected"), Picked(155, 40) == 1);
+                Check(when + Tr("：帶外文字可選取", ": outside text can be selected"), Picked(62, 42) == 1);
+                Check(when + Tr("：圖塊原端點可鎖", ": original block endpoint snaps"), Snaps("_end", 155, 50, 0, -0.3));
+                Check(when + Tr("：切點位置不是端點", ": no endpoint at the cut position"), !Snaps("_end", 20, 10, 0, -0.3));
             }
 
             object dbmod = null;
             try
             {
                 Refresh();
-                CheckFull("裁剪前");
+                CheckFull(Tr("裁剪前", "Before cropping"));
 
                 dbmod = CadApp.GetSystemVariable("DBMOD");
                 var first = new ClipFrame(new ClipBand(new Pt(0, 0), new Pt(160, 0), 20), plan);
                 ClipRegistry.Set(doc, new[] { first });
                 Refresh();
 
-                Check("裁剪中：直線切點可鎖端點", Snaps("_end", 20, 10, 0, -0.3));
+                Check(Tr("裁剪中：直線切點可鎖端點", "Cropped: line cut end snaps"), Snaps("_end", 20, 10, 0, -0.3));
                 double h = Math.Sqrt(25 * 25 - 10 * 10);
-                Check("裁剪中：圓弧切點可鎖端點", Snaps("_end", 50 - h, -10, 0.05, 0.12));
-                Check("裁剪中：鏡射圓弧切點可鎖端點", Snaps("_end", 125 - h, -10, 0.05, 0.12));
-                Check("裁剪中：聚合線原頂點可鎖端點", Snaps("_end", 85, 0, 0, -0.3));
-                Check("裁剪中：聚合線切點可鎖端點", Snaps("_end", 95, -10, 0, 0.3));
-                Check("裁剪中：圓切點可鎖端點", Snaps("_end", 4, 10, 0, -0.2));
-                Check("裁剪中：帶內交點 (直線×未選取線) 可鎖", Snaps("_int", 20, 3, 0.2, 0.2));
+                Check(Tr("裁剪中：圓弧切點可鎖端點", "Cropped: arc cut end snaps"), Snaps("_end", 50 - h, -10, 0.05, 0.12));
+                Check(Tr("裁剪中：鏡射圓弧切點可鎖端點", "Cropped: mirrored arc cut end snaps"), Snaps("_end", 125 - h, -10, 0.05, 0.12));
+                Check(Tr("裁剪中：聚合線原頂點可鎖端點", "Cropped: polyline vertex snaps"), Snaps("_end", 85, 0, 0, -0.3));
+                Check(Tr("裁剪中：聚合線切點可鎖端點", "Cropped: polyline cut end snaps"), Snaps("_end", 95, -10, 0, 0.3));
+                Check(Tr("裁剪中：圓切點可鎖端點", "Cropped: circle cut end snaps"), Snaps("_end", 4, 10, 0, -0.2));
+                Check(Tr("裁剪中：帶內交點 (直線×未選取線) 可鎖", "Cropped: inside intersection (line x unselected line) snaps"), Snaps("_int", 20, 3, 0.2, 0.2));
                 double ax = 50 - Math.Sqrt(25 * 25 - 23 * 23);
-                Check("裁剪中：帶內交點 (圓弧×未選取線) 可鎖", Snaps("_int", ax, 3, 0.1, 0.1));
+                Check(Tr("裁剪中：帶內交點 (圓弧×未選取線) 可鎖", "Cropped: inside intersection (arc x unselected line) snaps"), Snaps("_int", ax, 3, 0.1, 0.1));
                 double px = 90 - Math.Sqrt(25 - 9);
-                Check("裁剪中：帶內交點 (聚合線弧段×未選取線) 可鎖", Snaps("_int", px, 3, 0.1, 0.1));
-                Check("裁剪中：帶外原端點不可鎖", !Snaps("_end", 20, 50, 0, -0.3));
-                Check("裁剪中：帶外交點不可鎖", !Snaps("_int", 20, 30, 0.2, 0.2));
-                Check("裁剪中：緊鄰邊界外的交點不可鎖", !Snaps("_int", 20, 10.4, 0.2, -0.2));
-                Check("裁剪中：帶外線段未顯示 (無法選取)", Picked(20, 40) == 0);
-                Check("裁剪中：帶外弧段未顯示 (無法選取)", Picked(25, -18) == 0);
-                Check("裁剪中：帶內線段仍可選取", Picked(20, -5) == 1);
-                Check("裁剪中：帶外圖塊內容未顯示 (無法選取)", Picked(155, 40) == 0);
-                Check("裁剪中：帶內圖塊內容仍可選取", Picked(155, -5) == 1);
-                Check("裁剪中：圖塊的裁切邊位置正確", Picked(155, 8.5) == 1 && Picked(155, 12) == 0 && Picked(155, -8.5) == 1 && Picked(155, -12) == 0);
-                Check("裁剪中：帶外文字未顯示 (無法選取)", Picked(62, 42) == 0);
-                Check("裁剪中：圖塊切點可鎖端點", Snaps("_end", 155, 10, 0, -0.3));
-                Check("裁剪中：圖塊帶外端點不可鎖", !Snaps("_end", 155, 50, 0, -0.3));
-                Check("裁剪中：帶內交點 (圖塊×未選取線) 可鎖", Snaps("_int", 155, 3, 0.2, 0.2));
-                Check("裁剪中：未選取的剖面線在帶外照常顯示", Picked(-5, 3) == 1);
+                Check(Tr("裁剪中：帶內交點 (聚合線弧段×未選取線) 可鎖", "Cropped: inside intersection (polyline arc x unselected line) snaps"), Snaps("_int", px, 3, 0.1, 0.1));
+                Check(Tr("裁剪中：帶外原端點不可鎖", "Cropped: outside endpoint does not snap"), !Snaps("_end", 20, 50, 0, -0.3));
+                Check(Tr("裁剪中：帶外交點不可鎖", "Cropped: outside intersection does not snap"), !Snaps("_int", 20, 30, 0.2, 0.2));
+                Check(Tr("裁剪中：緊鄰邊界外的交點不可鎖", "Cropped: intersection just outside the edge does not snap"), !Snaps("_int", 20, 10.4, 0.2, -0.2));
+                Check(Tr("裁剪中：帶外線段未顯示 (無法選取)", "Cropped: outside line is hidden (cannot be selected)"), Picked(20, 40) == 0);
+                Check(Tr("裁剪中：帶外弧段未顯示 (無法選取)", "Cropped: outside arc is hidden (cannot be selected)"), Picked(25, -18) == 0);
+                Check(Tr("裁剪中：帶內線段仍可選取", "Cropped: inside line can be selected"), Picked(20, -5) == 1);
+                Check(Tr("裁剪中：帶外圖塊內容未顯示 (無法選取)", "Cropped: outside block content is hidden (cannot be selected)"), Picked(155, 40) == 0);
+                Check(Tr("裁剪中：帶內圖塊內容仍可選取", "Cropped: inside block content can be selected"), Picked(155, -5) == 1);
+                Check(Tr("裁剪中：圖塊的裁切邊位置正確", "Cropped: block is cut at the right position"), Picked(155, 8.5) == 1 && Picked(155, 12) == 0 && Picked(155, -8.5) == 1 && Picked(155, -12) == 0);
+                Check(Tr("裁剪中：帶外文字未顯示 (無法選取)", "Cropped: outside text is hidden (cannot be selected)"), Picked(62, 42) == 0);
+                Check(Tr("裁剪中：圖塊切點可鎖端點", "Cropped: block cut end snaps"), Snaps("_end", 155, 10, 0, -0.3));
+                Check(Tr("裁剪中：圖塊帶外端點不可鎖", "Cropped: outside block endpoint does not snap"), !Snaps("_end", 155, 50, 0, -0.3));
+                Check(Tr("裁剪中：帶內交點 (圖塊×未選取線) 可鎖", "Cropped: inside intersection (block x unselected line) snaps"), Snaps("_int", 155, 3, 0.2, 0.2));
+                Check(Tr("裁剪中：未選取的剖面線在帶外照常顯示", "Cropped: unselected section lines still show outside"), Picked(-5, 3) == 1);
 
                 // 第二個剖面框 (y = 35 到 45) 使用相同物件，再單獨還原
                 ClipRegistry.Set(doc, new[] { first, new ClipFrame(new ClipBand(new Pt(0, 40), new Pt(160, 40), 10), plan) });
                 Refresh();
-                Check("兩個剖面框：直線在兩個框內都顯示", Picked(20, 40) == 1 && Picked(20, -5) == 1);
-                Check("兩個剖面框：直線在框與框之間隱藏", Picked(20, 20) == 0);
-                Check("兩個剖面框：圖塊在兩個框內都顯示", Picked(155, 40) == 1 && Picked(155, -5) == 1);
-                Check("兩個剖面框：圖塊在框與框之間隱藏", Picked(155, 20) == 0);
-                Check("兩個剖面框：第二個框的切點可鎖端點", Snaps("_end", 20, 45, 0, -0.3));
+                Check(Tr("兩個剖面框：直線在兩個框內都顯示", "Two frames: line shows in both"), Picked(20, 40) == 1 && Picked(20, -5) == 1);
+                Check(Tr("兩個剖面框：直線在框與框之間隱藏", "Two frames: line is hidden between them"), Picked(20, 20) == 0);
+                Check(Tr("兩個剖面框：圖塊在兩個框內都顯示", "Two frames: block shows in both"), Picked(155, 40) == 1 && Picked(155, -5) == 1);
+                Check(Tr("兩個剖面框：圖塊在框與框之間隱藏", "Two frames: block is hidden between them"), Picked(155, 20) == 0);
+                Check(Tr("兩個剖面框：第二個框的切點可鎖端點", "Two frames: cut end in the second frame snaps"), Snaps("_end", 20, 45, 0, -0.3));
                 ClipRegistry.Set(doc, new[] { first });
                 Refresh();
-                Check("還原一個剖面框：只有該框的部分消失", Picked(20, 40) == 0 && Picked(20, -5) == 1);
+                Check(Tr("還原一個剖面框：只有該框的部分消失", "One frame removed: only its part disappears"), Picked(20, 40) == 0 && Picked(20, -5) == 1);
 
                 ClipRegistry.Set(doc, new[] { first }, paused: true);
                 Refresh();
-                Check("暫時顯示：隱藏的部分重新出現", Picked(20, 40) == 1);
+                Check(Tr("暫時顯示：隱藏的部分重新出現", "Show All: hidden parts reappear"), Picked(20, 40) == 1);
                 ClipRegistry.Set(doc, new[] { first });
                 Refresh();
-                Check("恢復裁剪：再次隱藏", Picked(20, 40) == 0);
+                Check(Tr("恢復裁剪：再次隱藏", "Cropping resumed: hidden again"), Picked(20, 40) == 0);
             }
             finally
             {
                 ClipRegistry.Clear(doc);
                 Refresh();
             }
-            CheckFull("還原後");
-            Check("裁剪與還原未修改圖檔 (DBMOD 不變)", Equals(dbmod, CadApp.GetSystemVariable("DBMOD")));
+            CheckFull(Tr("還原後", "After removing"));
+            Check(Tr("裁剪與還原未修改圖檔 (DBMOD 不變)", "Cropping and removing did not modify the drawing (DBMOD unchanged)"), Equals(dbmod, CadApp.GetSystemVariable("DBMOD")));
             CheckTypes(doc, Check, Picked, Refresh);
-            ed.WriteMessage(failed == 0 ? "\n全部通過。圖形已保留，可接著做手動驗收。" : $"\n有 {failed} 項失敗。請保留此輸出，並附上 AutoCAD 版本。");
+            ed.WriteMessage(failed == 0 ? Tr("\n全部通過。圖形已保留，可接著做手動驗收。", "\nAll checks passed. The geometry is kept for manual checks.") : Tr($"\n有 {failed} 項失敗。請保留此輸出，並附上 AutoCAD 版本。", $"\n{failed} checks failed. Please keep this output and note your AutoCAD version."));
         }
 
         /// <summary>逐一檢查各種圖元：每個都是 y = -50 到 50 的直立圖形，範圍外的部分不可再選取。</summary>
@@ -161,33 +162,33 @@ namespace DrawingClip
                         afterAppend?.Invoke(e);
                         items.Add(Tuple.Create(name, x, id));
                     }
-                    catch (System.Exception ex) { doc.Editor.WriteMessage($"\n[略過] {name}：無法建立測試圖形 ({ex.Message})"); }
+                    catch (System.Exception ex) { doc.Editor.WriteMessage(Tr($"\n[略過] {name}：無法建立測試圖形 ({ex.Message})", $"\n[SKIP] {name}: could not create test geometry ({ex.Message})")); }
                     x += 12;
                 }
 
-                Try("橢圓", () => new Ellipse(P(0, 0), Vector3d.ZAxis, new Vector3d(0, 52, 0), 0.01, 0, 2 * Math.PI));
-                Try("雲形線", () => new Spline(new Point3dCollection(new[] { P(0, -50), P(0.3, -20), P(-0.3, 20), P(0, 50) }), 3, 0));
-                Try("舊式聚合線", () => new Polyline2d(Poly2dType.SimplePoly, new Point3dCollection(new[] { P(0, -50), P(0, 50) }), 0, false, 0, 0, new DoubleCollection(new double[] { 0, 0 })));
-                Try("3D 聚合線", () => new Polyline3d(Poly3dType.SimplePoly, new Point3dCollection(new[] { P(0, -50), P(0, 50) }), false));
-                Try("單行文字", () => new DBText { Position = P(1.5, -50), Height = 3, Rotation = Math.PI / 2, TextString = new string('M', 40) });
-                Try("標註", () => new RotatedDimension(Math.PI / 2, P(-3, -50), P(-3, 50), P(0, 0), "", db.Dimstyle));
-                Try("引線", () =>
+                Try(Tr("橢圓", "ellipse"), () => new Ellipse(P(0, 0), Vector3d.ZAxis, new Vector3d(0, 52, 0), 0.01, 0, 2 * Math.PI));
+                Try(Tr("雲形線", "spline"), () => new Spline(new Point3dCollection(new[] { P(0, -50), P(0.3, -20), P(-0.3, 20), P(0, 50) }), 3, 0));
+                Try(Tr("舊式聚合線", "old-style polyline"), () => new Polyline2d(Poly2dType.SimplePoly, new Point3dCollection(new[] { P(0, -50), P(0, 50) }), 0, false, 0, 0, new DoubleCollection(new double[] { 0, 0 })));
+                Try(Tr("3D 聚合線", "3D polyline"), () => new Polyline3d(Poly3dType.SimplePoly, new Point3dCollection(new[] { P(0, -50), P(0, 50) }), false));
+                Try(Tr("單行文字", "single-line text"), () => new DBText { Position = P(1.5, -50), Height = 3, Rotation = Math.PI / 2, TextString = new string('M', 40) });
+                Try(Tr("標註", "dimension"), () => new RotatedDimension(Math.PI / 2, P(-3, -50), P(-3, 50), P(0, 0), "", db.Dimstyle));
+                Try(Tr("引線", "leader"), () =>
                 {
                     var leader = new Leader();
                     leader.AppendVertex(P(0, -50));
                     leader.AppendVertex(P(0, 50));
                     return leader;
                 });
-                Try("複線", () =>
+                Try(Tr("複線", "multiline"), () =>
                 {
                     var line = new Mline { Style = db.CmlstyleID, Normal = Vector3d.ZAxis };
                     line.AppendSegment(P(0, -50));
                     line.AppendSegment(P(0, 50));
                     return line;
                 });
-                Try("2D 實面", () => new Solid(P(-0.5, -50), P(0.5, -50), P(-0.5, 50), P(0.5, 50)));
-                Try("3D 面", () => new Face(P(-0.5, -50), P(0.5, -50), P(0.5, 50), P(-0.5, 50), true, true, true, true));
-                Try("填充線", () => new Hatch(), e =>
+                Try(Tr("2D 實面", "2D solid"), () => new Solid(P(-0.5, -50), P(0.5, -50), P(-0.5, 50), P(0.5, 50)));
+                Try(Tr("3D 面", "3D face"), () => new Face(P(-0.5, -50), P(0.5, -50), P(0.5, 50), P(-0.5, 50), true, true, true, true));
+                Try(Tr("填充線", "hatch"), () => new Hatch(), e =>
                 {
                     var hatch = (Hatch)e;
                     hatch.SetHatchPattern(HatchPatternType.PreDefined, "SOLID");
@@ -196,8 +197,8 @@ namespace DrawingClip
                         new DoubleCollection(new double[5]));
                     hatch.EvaluateHatch(true);
                 });
-                Try("建構線", () => new Xline { BasePoint = P(0, 0), UnitDir = Vector3d.YAxis });
-                Try("射線", () => new Ray { BasePoint = P(0, -50), UnitDir = Vector3d.YAxis });
+                Try(Tr("建構線", "construction line"), () => new Xline { BasePoint = P(0, 0), UnitDir = Vector3d.YAxis });
+                Try(Tr("射線", "ray"), () => new Ray { BasePoint = P(0, -50), UnitDir = Vector3d.YAxis });
 
                 // 巢狀、鏡射、不等比縮放的圖塊
                 var blocks = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
@@ -213,9 +214,9 @@ namespace DrawingClip
                     block.AppendEntity(inner);
                     tr.AddNewlyCreatedDBObject(inner, true);
                 }
-                Try("巢狀圖塊", () => new BlockReference(P(0, 0), outer) { ScaleFactors = new Scale3d(2) });
-                Try("鏡射圖塊", () => new BlockReference(P(0, 0), outer) { ScaleFactors = new Scale3d(-2, 2, 2) });
-                Try("不等比縮放圖塊", () => new BlockReference(P(0, 0), outer) { ScaleFactors = new Scale3d(0.5, 2, 1) });
+                Try(Tr("巢狀圖塊", "nested block"), () => new BlockReference(P(0, 0), outer) { ScaleFactors = new Scale3d(2) });
+                Try(Tr("鏡射圖塊", "mirrored block"), () => new BlockReference(P(0, 0), outer) { ScaleFactors = new Scale3d(-2, 2, 2) });
+                Try(Tr("不等比縮放圖塊", "non-uniformly scaled block"), () => new BlockReference(P(0, 0), outer) { ScaleFactors = new Scale3d(0.5, 2, 1) });
                 tr.Commit();
             }
 
@@ -236,8 +237,8 @@ namespace DrawingClip
                 for (int i = 0; i < items.Count; i++)
                 {
                     double x = items[i].Item2;
-                    if (!full[i]) doc.Editor.WriteMessage($"\n[略過] {items[i].Item1}：裁剪前就無法選取，不能判斷");
-                    else check("各類圖元裁剪：" + items[i].Item1,
+                    if (!full[i]) doc.Editor.WriteMessage(Tr($"\n[略過] {items[i].Item1}：裁剪前就無法選取，不能判斷", $"\n[SKIP] {items[i].Item1}: could not be selected before cropping"));
+                    else check(Tr("各類圖元裁剪：", "Object type cropped: ") + items[i].Item1,
                         picked(x, 40) == 0 && picked(x, -40) == 0 && picked(x, 12) == 0 && (picked(x, 5) > 0 || picked(x, -5) > 0));
                 }
             }

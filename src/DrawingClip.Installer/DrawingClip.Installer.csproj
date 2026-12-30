@@ -11,9 +11,9 @@
     <RootNamespace>DrawingClip.Installer</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.8.0</Version>
+    <Version>1.9.0</Version>
     <Product>DrawingClip</Product>
-    <AssemblyTitle>DrawingClip 安裝程式</AssemblyTitle>
+    <AssemblyTitle>DrawingClip Setup</AssemblyTitle>
     <DistDir>$(MSBuildThisFileDirectory)../../dist/</DistDir>
     <DebugType>none</DebugType>
   </PropertyGroup>
@@ -21,6 +21,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="System.IO.Compression" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../DrawingClip/Lang.cs" />
   </ItemGroup>
 
   <!-- 先建置外掛的所有版本，再把整個 bundle 包進安裝程式 -->

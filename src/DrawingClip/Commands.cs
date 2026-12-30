@@ -8,6 +8,7 @@ using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using DrawingClip.Geometry;
 using CadApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
+using static DrawingClip.Lang;
 
 [assembly: ExtensionApplication(typeof(DrawingClip.Plugin))]
 [assembly: CommandClass(typeof(DrawingClip.Commands))]
@@ -19,6 +20,8 @@ namespace DrawingClip
     {
         public void Initialize()
         {
+            try { Use(SystemObjects.DynamicLinker.ProductLcid); } // 依 AutoCAD 本身的語言，不是 Windows
+            catch (System.Exception) { }
             // 按鈕失敗 (例如無介面的 Core Console) 不可影響指令載入
             try { RibbonUi.Start(); }
             catch (System.Exception) { }
@@ -49,14 +52,14 @@ namespace DrawingClip
 
             PromptSelectionResult selection = ed.GetSelection(new PromptSelectionOptions
             {
-                MessageForAdding = last == null ? "\n選取要裁剪顯示的平面圖物件" : "\n選取要裁剪顯示的平面圖物件 (直接按 Enter 沿用上一個剖面框的物件)",
+                MessageForAdding = last == null ? Tr("\n選取要裁剪顯示的平面圖物件", "\nSelect the plan objects to crop") : Tr("\n選取要裁剪顯示的平面圖物件 (直接按 Enter 沿用上一個剖面框的物件)", "\nSelect the plan objects to crop (press Enter to reuse the last frame's objects)"),
             });
             ObjectId[] ids = new ObjectId[0];
             if (selection.Status == PromptStatus.OK) ids = selection.Value.GetObjectIds();
             else if (selection.Status == PromptStatus.Error && last != null) ids = last.Ids.Where(id => !id.IsErased).ToArray(); // Enter
             if (ids.Length == 0)
             {
-                ed.WriteMessage("\n已取消，顯示狀態未變更。");
+                ed.WriteMessage(Tr("\n已取消，顯示狀態未變更。", "\nCanceled. The display was not changed."));
                 return;
             }
 
@@ -84,8 +87,8 @@ namespace DrawingClip
                 }
             }
             ed.WriteMessage(added == null
-                ? "\n已取消，顯示狀態未變更。"
-                : $"\n已新增剖面框，裁剪 {ids.Length} 個物件，範圍 {added.Band.Length:0.###} × {added.Band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。點框的邊線可調整或刪除。");
+                ? Tr("\n已取消，顯示狀態未變更。", "\nCanceled. The display was not changed.")
+                : Tr($"\n已新增剖面框，裁剪 {ids.Length} 個物件，範圍 {added.Band.Length:0.###} × {added.Band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。點框的邊線可調整或刪除。", $"\nSection frame added: {ids.Length} objects cropped to {added.Band.Length:0.###} x {added.Band.Width:0.###} (display updated in {seconds:0.0} s). Click the frame line to adjust or delete it."));
         }
 
         /// <summary>調整或刪除一個剖面框。由按鈕執行，或直接點圖面上的框線 (<see cref="FrameClick"/>)。</summary>
@@ -97,7 +100,7 @@ namespace DrawingClip
             if (doc == null || !CheckSpace(doc)) return;
             Editor ed = doc.Editor;
             IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
-            ClipFrame frame = frames.Contains(clicked) ? clicked : PickFrame(ed, frames, "調整");
+            ClipFrame frame = frames.Contains(clicked) ? clicked : PickFrame(ed, frames, Tr("調整", "adjust"));
             if (frame == null) return;
 
             // 真正開始拖動時才顯示完整圖形；只是點一下看看或刪除時，不必多重生一次
@@ -131,9 +134,9 @@ namespace DrawingClip
                 FrameClick.Run(doc, ClipRegistry.Frames(doc)[index], "DRAWINGCLIPMOVE");
                 return;
             }
-            ed.WriteMessage(delete ? $"\n已刪除剖面框，還原其物件的顯示 (更新畫面 {seconds:0.0} 秒)。"
-                : band == null ? "\n已取消，剖面框未變更。"
-                : $"\n剖面框範圍 {band.Length:0.###} × {band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。");
+            ed.WriteMessage(delete ? Tr($"\n已刪除剖面框，還原其物件的顯示 (更新畫面 {seconds:0.0} 秒)。", $"\nSection frame deleted and its objects restored (display updated in {seconds:0.0} s).")
+                : band == null ? Tr("\n已取消，剖面框未變更。", "\nCanceled. The section frame was not changed.")
+                : Tr($"\n剖面框範圍 {band.Length:0.###} × {band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。", $"\nSection frame range {band.Length:0.###} x {band.Width:0.###} (display updated in {seconds:0.0} s)."));
         }
 
         /// <summary>將剖面框沿點選的邊翻到另一側，物件不變。</summary>
@@ -144,15 +147,15 @@ namespace DrawingClip
             if (doc == null || !CheckSpace(doc)) return;
             Editor ed = doc.Editor;
             IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
-            ClipFrame frame = PickFrame(ed, frames, "反轉");
+            ClipFrame frame = PickFrame(ed, frames, Tr("反轉", "flip"));
             if (frame == null) return;
-            PromptPointResult r = ed.GetPoint("\n往哪一側翻？點選該側的框邊: ");
+            PromptPointResult r = ed.GetPoint(Tr("\n往哪一側翻？點選該側的框邊: ", "\nFlip to which side? Click the frame edge on that side: "));
             if (r.Status != PromptStatus.OK) return;
 
             int edge = frame.Band.NearestEdge(EntityGeometry.ToPt(r.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
             ClipRegistry.Set(doc, frames.Select(f => f == frame ? new ClipFrame(f.Band.Flip(edge), f.Ids) : f).ToArray());
             double seconds = Regen(doc);
-            ed.WriteMessage($"\n剖面框已翻到另一側 (更新畫面 {seconds:0.0} 秒)。再點一次相對的邊可翻回。");
+            ed.WriteMessage(Tr($"\n剖面框已翻到另一側 (更新畫面 {seconds:0.0} 秒)。再點一次相對的邊可翻回。", $"\nSection frame flipped (display updated in {seconds:0.0} s). Flip across the opposite edge to go back."));
         }
 
         /// <summary>將漏選的物件加入剖面框；已在裁剪中的物件則說明狀態，方便找出沒被裁掉的原因。</summary>
@@ -163,21 +166,21 @@ namespace DrawingClip
             if (doc == null) return;
             Editor ed = doc.Editor;
             IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
-            ClipFrame frame = PickFrame(ed, frames, "加入物件");
+            ClipFrame frame = PickFrame(ed, frames, Tr("加入物件", "add objects to"));
             if (frame == null) return;
 
-            PromptSelectionResult selection = ed.GetSelection(new PromptSelectionOptions { MessageForAdding = "\n選取沒有被裁掉的物件" });
+            PromptSelectionResult selection = ed.GetSelection(new PromptSelectionOptions { MessageForAdding = Tr("\n選取沒有被裁掉的物件", "\nSelect the objects that were not cropped") });
             if (selection.Status != PromptStatus.OK) return;
 
             ObjectId[] ids = selection.Value.GetObjectIds();
             ObjectId[] added = ids.Where(id => !frame.Ids.Contains(id)).ToArray();
             ClipSession session = ClipRegistry.Get(doc);
-            foreach (ObjectId id in ids.Where(frame.Ids.Contains).Take(5)) ed.WriteMessage("\n[已在裁剪中] " + Describe(id, session, frame.Band));
+            foreach (ObjectId id in ids.Where(frame.Ids.Contains).Take(5)) ed.WriteMessage(Tr("\n[已在裁剪中] ", "\n[Already in frame] ") + Describe(id, session, frame.Band));
             if (added.Length == 0) return;
 
             ClipRegistry.Set(doc, frames.Select(f => f == frame ? new ClipFrame(f.Band, f.Ids.Concat(added)) : f).ToArray());
             double seconds = Regen(doc);
-            ed.WriteMessage($"\n已加入 {added.Length} 個先前沒有選到的物件 (更新畫面 {seconds:0.0} 秒)。");
+            ed.WriteMessage(Tr($"\n已加入 {added.Length} 個先前沒有選到的物件 (更新畫面 {seconds:0.0} 秒)。", $"\n{added.Length} objects added to the frame (display updated in {seconds:0.0} s)."));
         }
 
         /// <summary>還原選定的一個剖面框。</summary>
@@ -187,11 +190,11 @@ namespace DrawingClip
             Document doc = CadApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
             IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
-            ClipFrame frame = PickFrame(doc.Editor, frames, "還原");
+            ClipFrame frame = PickFrame(doc.Editor, frames, Tr("還原", "remove"));
             if (frame == null) return;
             ClipRegistry.Set(doc, frames.Where(f => f != frame).ToArray());
             double seconds = Regen(doc);
-            doc.Editor.WriteMessage($"\n已還原此剖面框，尚有 {frames.Count - 1} 個 (更新畫面 {seconds:0.0} 秒)。");
+            doc.Editor.WriteMessage(Tr($"\n已還原此剖面框，尚有 {frames.Count - 1} 個 (更新畫面 {seconds:0.0} 秒)。", $"\nSection frame removed, {frames.Count - 1} remaining (display updated in {seconds:0.0} s)."));
         }
 
         /// <summary>切換：暫時完整顯示所有物件，或恢復裁剪。期間移動物件，框會跟著移動。</summary>
@@ -203,7 +206,7 @@ namespace DrawingClip
             ClipSession session = ClipRegistry.Get(doc);
             if (session == null)
             {
-                doc.Editor.WriteMessage("\n此圖檔目前沒有剖面框，請先新增。");
+                doc.Editor.WriteMessage(Tr("\n此圖檔目前沒有剖面框，請先新增。", "\nThis drawing has no section frame. Add one first."));
                 return;
             }
             bool pause = !session.Paused;
@@ -211,8 +214,8 @@ namespace DrawingClip
             ClipRegistry.Set(doc, ClipRegistry.Frames(doc), paused: pause);
             double seconds = Regen(doc);
             doc.Editor.WriteMessage(pause
-                ? $"\n已暫時顯示完整圖形，剖面框仍保留 (更新畫面 {seconds:0.0} 秒)。再按一次「暫時顯示」恢復裁剪。"
-                : $"\n已恢復裁剪 (更新畫面 {seconds:0.0} 秒)。");
+                ? Tr($"\n已暫時顯示完整圖形，剖面框仍保留 (更新畫面 {seconds:0.0} 秒)。再按一次「暫時顯示」恢復裁剪。", $"\nEverything is shown for now and the frames are kept (display updated in {seconds:0.0} s). Click Show All again to resume cropping.")
+                : Tr($"\n已恢復裁剪 (更新畫面 {seconds:0.0} 秒)。", $"\nCropping resumed (display updated in {seconds:0.0} s)."));
         }
 
         /// <summary>選取剖面框的所有物件 (包括隱藏的部分) 並啟動 AutoCAD 的 MOVE；框會跟著移動。</summary>
@@ -223,7 +226,7 @@ namespace DrawingClip
             ClipFrame clicked = FrameClick.TakeClicked();
             if (doc == null) return;
             IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
-            ClipFrame frame = frames.Contains(clicked) ? clicked : PickFrame(doc.Editor, frames, "移動");
+            ClipFrame frame = frames.Contains(clicked) ? clicked : PickFrame(doc.Editor, frames, Tr("移動", "move"));
             if (frame == null) return;
             doc.Editor.SetImpliedSelection(frame.Ids.Where(id => !id.IsErased).ToArray());
             doc.SendStringToExecute("_.MOVE ", true, false, false);
@@ -237,21 +240,21 @@ namespace DrawingClip
             if (doc == null) return;
             if (ClipRegistry.Get(doc) == null)
             {
-                doc.Editor.WriteMessage("\n此圖檔目前沒有剖面框。");
+                doc.Editor.WriteMessage(Tr("\n此圖檔目前沒有剖面框。", "\nThis drawing has no section frame."));
                 return;
             }
             ClipRegistry.Clear(doc);
             double seconds = Regen(doc);
-            doc.Editor.WriteMessage($"\n已全部還原 (更新畫面 {seconds:0.0} 秒)。");
+            doc.Editor.WriteMessage(Tr($"\n已全部還原 (更新畫面 {seconds:0.0} 秒)。", $"\nAll section frames removed (display updated in {seconds:0.0} s)."));
         }
 
         private static bool CheckSpace(Document doc)
         {
             string problem = null;
             if (doc.Database.CurrentSpaceId != SymbolUtilityServices.GetBlockModelSpaceId(doc.Database))
-                problem = "剖面框只能在模型空間使用。";
+                problem = Tr("剖面框只能在模型空間使用。", "Section frames can only be used in model space.");
             else if (!doc.Editor.CurrentUserCoordinateSystem.CoordinateSystem3d.Zaxis.IsParallelTo(Vector3d.ZAxis))
-                problem = "目前 UCS 必須平行世界 XY 平面 (可繞 Z 軸旋轉)。";
+                problem = Tr("目前 UCS 必須平行世界 XY 平面 (可繞 Z 軸旋轉)。", "The current UCS must be parallel to the World XY plane (rotation about Z is fine).");
             if (problem != null) doc.Editor.WriteMessage("\n" + problem);
             return problem == null;
         }
@@ -259,14 +262,14 @@ namespace DrawingClip
         /// <summary>只有一個時直接使用；有多個時讓使用者點選，取框線最近的。</summary>
         private static ClipFrame PickFrame(Editor ed, IReadOnlyList<ClipFrame> frames, string purpose)
         {
-            if (frames.Count == 0) ed.WriteMessage("\n此圖檔目前沒有剖面框，請先新增。");
+            if (frames.Count == 0) ed.WriteMessage(Tr("\n此圖檔目前沒有剖面框，請先新增。", "\nThis drawing has no section frame. Add one first."));
             if (ClipRegistry.Get(ed.Document)?.Paused == true) // 暫時顯示中看不到框，先恢復裁剪
             {
                 ClipRegistry.Set(ed.Document, frames);
                 Regen(ed.Document);
             }
             if (frames.Count <= 1) return frames.FirstOrDefault();
-            PromptPointResult r = ed.GetPoint($"\n點選要{purpose}的剖面框: ");
+            PromptPointResult r = ed.GetPoint(Tr($"\n點選要{purpose}的剖面框: ", $"\nClick the section frame to {purpose}: "));
             if (r.Status != PromptStatus.OK) return null;
             Pt p = EntityGeometry.ToPt(r.Value.TransformBy(ed.CurrentUserCoordinateSystem));
             return frames.OrderBy(f => f.Band.DistanceToEdge(p)).First();
@@ -279,21 +282,22 @@ namespace DrawingClip
                 using (var tr = new OpenCloseTransaction())
                 {
                     var entity = (Entity)tr.GetObject(id, OpenMode.ForRead);
-                    string text = $"{id.ObjectClass.DxfName} ({id.ObjectClass.Name})，圖層 {entity.Layer}";
+                    string text = Tr($"{id.ObjectClass.DxfName} ({id.ObjectClass.Name})，圖層 {entity.Layer}", $"{id.ObjectClass.DxfName} ({id.ObjectClass.Name}), layer {entity.Layer}");
                     if (entity is BlockReference br)
                     {
                         var block = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
                         var content = block.Cast<ObjectId>().GroupBy(x => x.ObjectClass.DxfName).Select(g => $"{g.Key}×{g.Count()}");
-                        text += $"，圖塊「{br.Name}」{(block.IsFromExternalReference ? " 外部參考" : "")}{(br.IsDynamicBlock ? " 動態" : "")}"
-                            + $"，比例 {br.ScaleFactors}，內容 {string.Join(" ", content.Take(12))}"
-                            + (br.ExtensionDictionary.IsNull ? "" : "，有延伸字典");
+                        text += Tr("，圖塊 ", ", block ") + br.Name
+                        + (block.IsFromExternalReference ? Tr(" 外部參考", " (xref)") : "") + (br.IsDynamicBlock ? Tr(" 動態", " (dynamic)") : "")
+                        + Tr("，比例 ", ", scale ") + br.ScaleFactors + Tr("，內容 ", ", content ") + string.Join(" ", content.Take(12))
+                        + (br.ExtensionDictionary.IsNull ? "" : Tr("，有延伸字典", ", has extension dictionary"));
                     }
                     Extents3d box = entity.GeometricExtents;
-                    text += $"，外框 ({box.MinPoint.X:0.#},{box.MinPoint.Y:0.#})-({box.MaxPoint.X:0.#},{box.MaxPoint.Y:0.#})，判斷 {session.Classify(entity, band)}";
-                    return text + "，繪製：" + (session.DrawLog.TryGetValue(id, out string log) ? log : "依線段計算");
+                    text += Tr($"，外框 ({box.MinPoint.X:0.#},{box.MinPoint.Y:0.#})-({box.MaxPoint.X:0.#},{box.MaxPoint.Y:0.#})，判斷 {session.Classify(entity, band)}", $", extents ({box.MinPoint.X:0.#},{box.MinPoint.Y:0.#})-({box.MaxPoint.X:0.#},{box.MaxPoint.Y:0.#}), result {session.Classify(entity, band)}");
+                    return text + Tr("，繪製：", ", drawing: ") + (session.DrawLog.TryGetValue(id, out string log) ? log : Tr("依線段計算", "computed per segment"));
                 }
             }
-            catch (System.Exception ex) { return id.ObjectClass.DxfName + "，讀取失敗：" + ex.Message; }
+            catch (System.Exception ex) { return id.ObjectClass.DxfName + Tr("，讀取失敗：", ", read failed: ") + ex.Message; }
         }
 
         /// <summary>以選取物件的外框為起點，定一條水平或垂直切線，再點選要保留的一側。取消時傳回 null。</summary>
@@ -305,20 +309,20 @@ namespace DrawingClip
             ClipBand box = ClipBand.Around(ExtentsOf(ids), axis.X, axis.Y);
             if (box == null)
             {
-                ed.WriteMessage("\n無法取得選取物件的範圍。");
+                ed.WriteMessage(Tr("\n無法取得選取物件的範圍。", "\nCould not get the extents of the selected objects."));
                 return null;
             }
             using (new RangeFrame(box))
                 while (true)
                 {
-                    PromptPointResult first = ed.GetPoint("\n點選切線要通過的位置 (橙色框為選取物件的範圍): ");
+                    PromptPointResult first = ed.GetPoint(Tr("\n點選切線要通過的位置 (橙色框為選取物件的範圍): ", "\nClick where the cutting line should pass (the orange box surrounds the selected objects): "));
                     if (first.Status != PromptStatus.OK) return null;
                     Pt p = EntityGeometry.ToPt(first.Value.TransformBy(ucs));
                     var line = new CutJig(ed, box, p);
                     if (line.Run() != PromptStatus.OK) return null;
                     if (box.CutLine(p, line.AlongLength) == null)
                     {
-                        ed.WriteMessage("\n這條切線沒有通過橙色框內部，請重新指定。");
+                        ed.WriteMessage(Tr("\n這條切線沒有通過橙色框內部，請重新指定。", "\nThat line does not cross the inside of the orange box. Try again."));
                         continue;
                     }
                     var side = new CutJig(ed, box, p, line.AlongLength);

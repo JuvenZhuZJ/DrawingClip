@@ -18,8 +18,8 @@ namespace DrawingClip.Geometry
         public ClipBand(Pt a, Pt b, double width)
         {
             _length = a.DistanceXY(b);
-            if (!(_length > 0)) throw new ArgumentException("剖切線長度必須大於零。");
-            if (!(width > 0)) throw new ArgumentException("寬度必須大於零。");
+            if (!(_length > 0)) throw new ArgumentException("The length must be greater than zero.");
+            if (!(width > 0)) throw new ArgumentException("The width must be greater than zero.");
             _ax = a.X; _ay = a.Y;
             _ux = (b.X - a.X) / _length; _uy = (b.Y - a.Y) / _length;
             _half = width / 2;

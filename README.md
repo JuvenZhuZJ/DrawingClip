@@ -1,5 +1,7 @@
 # DrawingClip
 
+[English](#english)
+
 **[下載安裝程式 DrawingClipSetup.exe](https://github.com/JuvenZhuZJ/DrawingClip/raw/claude/intelligent-volta-dj3xqs/download/DrawingClipSetup.exe)** (AutoCAD 2019–2027)
 
 AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示平面圖的指定範圍。原圖元完全不變，剖面、標註和其他圖照常顯示。
@@ -64,7 +66,7 @@ dotnet test tests/DrawingClip.Tests
 | 2025–2026 | `net8.0-windows` | .NET 8 SDK 以上 |
 | 2027 | `net10.0-windows` | .NET 10 SDK (較舊的 SDK 會自動略過此版本) |
 
-結果是 `dist/DrawingClipSetup.exe`，單一檔案內含所有版本。發布新版時，將它複製到 `download/`，並更新 `download/version.txt` (第一行版本、第二行安裝檔 SHA-256、其餘為更新說明)，再提交到預設分支；各電腦的「檢查更新」即可取得。儲存庫必須維持公開，否則檢查更新會失敗。未安裝 .NET 10 SDK 時，做出的安裝程式不含 AutoCAD 2027 版本。
+結果是 `dist/DrawingClipSetup.exe`，單一檔案內含所有版本。發布新版時，將它複製到 `download/`，並更新 `download/version.txt` (第一行版本、第二行安裝檔 SHA-256、其餘為更新說明，先中文、後英文，中間以單獨一行 `---` 分隔)，再提交到預設分支；各電腦的「檢查更新」即可取得。儲存庫必須維持公開，否則檢查更新會失敗。未安裝 .NET 10 SDK 時，做出的安裝程式不含 AutoCAD 2027 版本。
 
 ## 安裝
 
@@ -165,3 +167,28 @@ dotnet test tests/DrawingClip.Tests
 | 15 | 裁剪中 `QSAVE`，關閉後重新開檔 | 顯示完整原圖，物件數量和類型不變 |
 
 第 6 步可執行 `REGEN` 再看一次，裁剪應維持不變。
+
+## English
+
+An AutoCAD plug-in (2019 to 2027, any language) that temporarily shows only part of a plan while you draft sections in model space. The original objects are never changed. The interface is Chinese in Chinese AutoCAD and English in every other language.
+
+**Install**: close AutoCAD, run `DrawingClipSetup.exe` and click Install. The **Section Frame** tab appears in the ribbon. Later versions install from **Check for Updates**.
+
+**Create a frame**: click **New Frame**, select the plan objects and press Enter. Click where the cutting line should pass, move the mouse sideways (horizontal) or up/down (vertical) and click, then click the side to keep.
+
+**Change a frame**: with no command running, click its orange line. Blue squares resize it, green arrows flip it, the four-way arrow moves it with all its objects, and the red X deletes it. Press Enter when done.
+
+| Button | Command | Purpose |
+|---|---|---|
+| New Frame | `DRAWINGCLIP` | Add a section frame. |
+| Adjust Range | `DRAWINGCLIPEDIT` | Resize or delete a frame. |
+| Flip | `DRAWINGCLIPFLIP` | Flip a frame across the edge you click. |
+| Add Objects | `DRAWINGCLIPADD` | Add objects that were missed. |
+| Show All | `DRAWINGCLIPTOGGLE` | Show everything for now; click again to resume cropping. |
+|  | `DRAWINGCLIPMOVE` | Move a frame with all its objects. |
+| Remove Frame | `DRAWINGCLIPREMOVE` | Remove one frame. |
+| Remove Frame ▾ Remove All Frames | `DRAWINGCLIPOFF` | Remove every frame. |
+| Self Test | `DRAWINGCLIPTEST` | Check the plug-in in a new, empty drawing. |
+| Check for Updates | `DRAWINGCLIPUPDATE` | Download and install a new version. |
+
+Frames exist only in memory: a reopened drawing shows everything. Plots also show the cropped view, so remove the frames before plotting.

@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.GraphicsInterface;
 using DrawingClip.Geometry;
 using CadApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
 using Polyline = Autodesk.AutoCAD.DatabaseServices.Polyline;
+using static DrawingClip.Lang;
 
 namespace DrawingClip
 {
@@ -161,8 +162,8 @@ namespace DrawingClip
         protected override SamplerStatus Sampler(JigPrompts prompts)
         {
             var options = new JigPromptPointOptions(_dragging
-                ? "\n移到新位置 (可使用目前開啟的物件鎖點)，點一下放下: "
-                : "\n點藍色方塊調整、框內移動、綠色箭頭翻到另一側、左上角十字箭頭連同物件移動、紅色叉叉刪除，按 Enter 完成: ")
+                ? Tr("\n移到新位置 (可使用目前開啟的物件鎖點)，點一下放下: ", "\nMove to the new position (your running object snaps work) and click: ")
+                : Tr("\n點藍色方塊調整、框內移動、綠色箭頭翻到另一側、左上角十字箭頭連同物件移動、紅色叉叉刪除，按 Enter 完成: ", "\nBlue squares resize, inside moves the frame, green arrows flip, four-way arrow moves the objects too, red X deletes. Press Enter when done: "))
             {
                 UserInputControls = UserInputControls.Accept3dCoordinates
                     | (_dragging ? 0 : UserInputControls.NullResponseAccepted)
@@ -293,8 +294,8 @@ namespace DrawingClip
         protected override SamplerStatus Sampler(JigPrompts prompts)
         {
             var options = new JigPromptPointOptions(_choosingSide
-                ? "\n點選要保留的一側: "
-                : "\n移動滑鼠決定切線方向 (左右移動為水平，上下移動為垂直)，點一下確定: ")
+                ? Tr("\n點選要保留的一側: ", "\nClick the side to keep: ")
+                : Tr("\n移動滑鼠決定切線方向 (左右移動為水平，上下移動為垂直)，點一下確定: ", "\nMove the mouse sideways for a horizontal line or up/down for a vertical one, then click: "))
             {
                 UserInputControls = UserInputControls.Accept3dCoordinates,
             };

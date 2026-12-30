@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using DrawingClip.Geometry;
 using CadApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
+using static DrawingClip.Lang;
 
 namespace DrawingClip
 {
@@ -49,7 +50,7 @@ namespace DrawingClip
                 if (_hover == null) return;
                 _hoverDocument = doc;
                 Commands.GetCursorPos(out _hoverScreen);
-                e.AppendToolTipText("剖面框：點一下調整或刪除");
+                e.AppendToolTipText(Tr("剖面框：點一下調整或刪除", "Section frame: click to adjust or delete"));
             }
             catch (System.Exception) { _hover = null; }
         }

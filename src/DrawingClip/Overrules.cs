@@ -8,6 +8,7 @@ using Autodesk.AutoCAD.GraphicsInterface;
 using Autodesk.AutoCAD.Runtime;
 using DrawingClip.Geometry;
 using CadApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
+using static DrawingClip.Lang;
 
 namespace DrawingClip
 {
@@ -39,7 +40,7 @@ namespace DrawingClip
             }
             catch (System.Exception ex)
             {
-                if (drawable is Entity failed && ClipRegistry.TryGet(failed, out ClipSession s, out _)) s.DrawLog[failed.ObjectId] = "繪製錯誤：" + ex.Message;
+                if (drawable is Entity failed && ClipRegistry.TryGet(failed, out ClipSession s, out _)) s.DrawLog[failed.ObjectId] = Tr("繪製錯誤：", "drawing error: ") + ex.Message;
                 DisposeAll(fragments);
                 return base.WorldDraw(drawable, wd);
             }
@@ -60,12 +61,12 @@ namespace DrawingClip
             List<ClipBand> crossing = Crossing(entity, session, region, out bool inside);
             if (inside)
             {
-                session.DrawLog[entity.ObjectId] = "整個在範圍內，完整顯示";
+                session.DrawLog[entity.ObjectId] = Tr("整個在範圍內，完整顯示", "entirely inside, shown in full");
                 return base.WorldDraw(entity, wd);
             }
             if (crossing.Count == 0) // 不畫，也不需要 ViewportDraw
             {
-                session.DrawLog[entity.ObjectId] = "整個在範圍外，已隱藏";
+                session.DrawLog[entity.ObjectId] = Tr("整個在範圍外，已隱藏", "entirely outside, hidden");
                 return true;
             }
             bool done = true;
@@ -74,7 +75,7 @@ namespace DrawingClip
                 {
                     boundary.TransformInverseBlockRefXForm = wd.Geometry.WorldToModelTransform;
                     bool pushed = wd.Geometry.PushClipBoundary(boundary);
-                    session.DrawLog[entity.ObjectId] = pushed ? "已套用裁剪邊界" : "AutoCAD 拒絕裁剪邊界";
+                    session.DrawLog[entity.ObjectId] = pushed ? Tr("已套用裁剪邊界", "clip boundary applied") : Tr("AutoCAD 拒絕裁剪邊界", "AutoCAD rejected the clip boundary");
                     try { done &= base.WorldDraw(entity, wd); }
                     finally { if (pushed) wd.Geometry.PopClipBoundary(); }
                 }

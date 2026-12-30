@@ -10,7 +10,7 @@ namespace DrawingClip.Geometry
 
         public ClipRegion(params ClipBand[] bands)
         {
-            if (bands.Length == 0) throw new ArgumentException("至少需要一個範圍。");
+            if (bands.Length == 0) throw new ArgumentException("At least one band is required.");
             Bands = bands;
         }
 

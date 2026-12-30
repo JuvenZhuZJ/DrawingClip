@@ -1,6 +1,9 @@
-1.8.0
-9500b186914b1bdee8373e95133006a064c6932e6adffded55adeaf2cfab6dc8
-- 新增「暫時顯示」：暫時完整顯示所有物件，再按一次恢復裁剪
-- 整批移動物件時，剖面框會跟著移動
-- 剖面框左上角新增十字箭頭：連同隱藏的部分一起移動
+1.9.0
+44efa13f0c30486962349ca7325339538be854162c5152cfd61ceb99b82ee65b
+- 新增英文介面：英文版 AutoCAD 自動顯示英文
+- 新增「暫時顯示」；整批移動物件時，剖面框會跟著移動
 - 新增剖面框改為點切線、選保留側
+---
+- English interface, shown automatically in English AutoCAD
+- Show All button; frames follow when their objects are moved together
+- New frames: place a cutting line, then click the side to keep

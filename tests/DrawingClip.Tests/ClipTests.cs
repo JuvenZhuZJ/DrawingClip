@@ -172,6 +172,15 @@ public class ClipTests
         Assert.True(u.Version > DrawingClip.Update.UpdateInfo.Normalize(new Version(1, 9, 0, 0)));
         Assert.Equal(DrawingClip.Update.UpdateInfo.Normalize(new Version(1, 10, 0, 0)), u.Version);
         Assert.Equal(new string('a', 64), u.Sha256); Assert.Equal("第一行\n第二行", u.Notes);
+        try
+        {
+            string both = $"1.0.0\n{hash}\n- 中文\n---\n- English\n";
+            Assert.Equal("- 中文", DrawingClip.Update.UpdateInfo.Parse(both).Notes);
+            DrawingClip.Lang.Use(1033);
+            Assert.Equal("- English", DrawingClip.Update.UpdateInfo.Parse(both).Notes);
+            DrawingClip.Lang.Use(2052); Assert.True(DrawingClip.Lang.Chinese);
+        }
+        finally { DrawingClip.Lang.Chinese = true; }
         foreach (var bad in new[] { "", "<html>404</html>", "1.2.3\nxyz", "abc\n" + hash })
             Assert.Throws<InvalidDataException>(() => DrawingClip.Update.UpdateInfo.Parse(bad));
     }
