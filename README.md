@@ -44,6 +44,8 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 | 功能檢查 | `DRAWINGCLIPTEST` | 僅限空白圖。建立驗收圖形，用 AutoCAD 的鎖點和選取功能逐項檢查。 |
 | 檢查更新 | `DRAWINGCLIPUPDATE` | 從 GitHub 檢查新版本，下載並核對後，等 AutoCAD 關閉即自動安裝。 |
 
+新增、調整、反轉、還原剖面框等動作都可用 AutoCAD 的復原 (`U`、Ctrl+Z) 和重做 (`REDO`) 退回或重做，和一般繪圖動作依序排列。關閉圖檔後紀錄即清除。
+
 若點框線沒有反應：點一次框線後執行 `DRAWINGCLIPINFO`，並回報顯示的內容。
 
 整批移動物件時 (過半數物件的位移相同)，剖面框自動跟著移動，復原 (`U`) 也一樣。旋轉、縮放不會跟著改變，請事後調整範圍。
@@ -167,6 +169,7 @@ dotnet test tests/DrawingClip.Tests
 | 12 | 步驟 1 的狀態下檢查右側 x = 155 的圖塊與 `MMMM` 文字 | 圖塊內的線只剩 y = −10 到 10，切口 `155,10` 可鎖端點；文字不顯示 |
 | 13 | 開第二張 DWG，畫線並各自裁剪；在其中一張執行 `DRAWINGCLIPOFF` | 另一張維持裁剪 |
 | 14 | 直接點橙色框線，拖動角到圖上端點後按 Enter；再點一次並按 Esc；再點一次並點紅色叉叉 | 角對齊端點，裁切位置和橙色框一致；Esc 後不變；叉叉只刪除該框 |
+| 14a | 刪除剖面框後按 `U`；再 `REDO`；連按 `U` 退到新增之前 | 剖面框恢復；再次消失；最後顯示完整圖形 |
 | 15 | 裁剪中 `QSAVE`，關閉後重新開檔 | 顯示完整原圖，物件數量和類型不變 |
 
 第 6 步可執行 `REGEN` 再看一次，裁剪應維持不變。
@@ -194,4 +197,4 @@ An AutoCAD plug-in (2019 to 2027, any language) that temporarily shows only part
 | Self Test | `DRAWINGCLIPTEST` | Check the plug-in in a new, empty drawing. |
 | Check for Updates | `DRAWINGCLIPUPDATE` | Download and install a new version. |
 
-Frames exist only in memory: a reopened drawing shows everything. Plots also show the cropped view, so remove the frames before plotting.
+AutoCAD's undo and redo also work on section frames. Frames exist only in memory: a reopened drawing shows everything. Plots also show the cropped view, so remove the frames before plotting.

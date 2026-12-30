@@ -1,7 +1,7 @@
-1.9.2
-d9097ab2279c940919f7eb591b746d728b455304b72bf2dcd63286232d698fa2
+1.10.0
+c463997b2f0d9322429ad7d3e00aa909aa1bf97e3ed0412734cb7ce43df3254a
+- 剖面框的新增、調整、反轉、刪除可用 AutoCAD 的復原與重做 (Ctrl+Z、Ctrl+Y)
 - 選擇保留側時，紅色大叉改為標示「會被隱藏」的一側
-- 改進直接點選剖面框：游標停在框線上會變紅，點一下或雙擊即可調整
 ---
-- When choosing the side to keep, the red cross now marks the side that will be hidden
-- Clicking a section frame is more reliable: its line turns red under the cursor; click or double-click it to adjust
+- AutoCAD's undo and redo (Ctrl+Z, Ctrl+Y) now work on section frames
+- When choosing the side to keep, the red cross marks the side that will be hidden

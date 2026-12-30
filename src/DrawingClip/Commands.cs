@@ -30,6 +30,7 @@ namespace DrawingClip
         public void Terminate()
         {
             ClipRegistry.ClearAll();
+            FrameHistory.ClearAll();
             try { RibbonUi.Stop(); }
             catch (System.Exception) { }
         }
@@ -37,8 +38,9 @@ namespace DrawingClip
 
     public static class Commands
     {
-        // NoUndoMarker：裁剪狀態不是圖面變更，U 不應停在這裡
-        private const CommandFlags Flags = CommandFlags.Modal | CommandFlags.NoUndoMarker;
+        // 改變剖面框的指令各佔一個復原步驟 (見 FrameHistory)；其餘指令不應讓 U 停在這裡
+        private const CommandFlags Flags = CommandFlags.Modal;
+        private const CommandFlags NoUndo = CommandFlags.Modal | CommandFlags.NoUndoMarker;
 
         /// <summary>新增一個剖面框。</summary>
         [CommandMethod("DRAWINGCLIP", Flags)]
@@ -83,6 +85,7 @@ namespace DrawingClip
                 if (added != null || suspended)
                 {
                     ClipRegistry.Set(doc, added == null ? frames : frames.Concat(new[] { added }).ToArray());
+                    if (added != null) FrameHistory.Record(doc);
                     seconds = Regen(doc);
                 }
             }
@@ -125,6 +128,7 @@ namespace DrawingClip
                 bool changed = delete || (band != null && band != frame.Band);
                 if (delete) ClipRegistry.Set(doc, frames.Where(f => f != frame).ToArray());
                 else ClipRegistry.Set(doc, frames.Select(f => f == frame && changed ? new ClipFrame(band, frame.Ids) : f).ToArray());
+                if (changed) FrameHistory.Record(doc);
                 if (changed || suspended) seconds = Regen(doc);
             }
             if (move)
@@ -154,6 +158,7 @@ namespace DrawingClip
 
             int edge = frame.Band.NearestEdge(EntityGeometry.ToPt(r.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
             ClipRegistry.Set(doc, frames.Select(f => f == frame ? new ClipFrame(f.Band.Flip(edge), f.Ids) : f).ToArray());
+            FrameHistory.Record(doc);
             double seconds = Regen(doc);
             ed.WriteMessage(Tr($"\n剖面框已翻到另一側 (更新畫面 {seconds:0.0} 秒)。再點一次相對的邊可翻回。", $"\nSection frame flipped (display updated in {seconds:0.0} s). Flip across the opposite edge to go back."));
         }
@@ -179,6 +184,7 @@ namespace DrawingClip
             if (added.Length == 0) return;
 
             ClipRegistry.Set(doc, frames.Select(f => f == frame ? new ClipFrame(f.Band, f.Ids.Concat(added)) : f).ToArray());
+            FrameHistory.Record(doc);
             double seconds = Regen(doc);
             ed.WriteMessage(Tr($"\n已加入 {added.Length} 個先前沒有選到的物件 (更新畫面 {seconds:0.0} 秒)。", $"\n{added.Length} objects added to the frame (display updated in {seconds:0.0} s)."));
         }
@@ -193,6 +199,7 @@ namespace DrawingClip
             ClipFrame frame = PickFrame(doc.Editor, frames, Tr("還原", "remove"));
             if (frame == null) return;
             ClipRegistry.Set(doc, frames.Where(f => f != frame).ToArray());
+            FrameHistory.Record(doc);
             double seconds = Regen(doc);
             doc.Editor.WriteMessage(Tr($"\n已還原此剖面框，尚有 {frames.Count - 1} 個 (更新畫面 {seconds:0.0} 秒)。", $"\nSection frame removed, {frames.Count - 1} remaining (display updated in {seconds:0.0} s)."));
         }
@@ -212,6 +219,7 @@ namespace DrawingClip
             bool pause = !session.Paused;
             FrameFollow.Update(doc);
             ClipRegistry.Set(doc, ClipRegistry.Frames(doc), paused: pause);
+            FrameHistory.Record(doc);
             double seconds = Regen(doc);
             doc.Editor.WriteMessage(pause
                 ? Tr($"\n已暫時顯示完整圖形，剖面框仍保留 (更新畫面 {seconds:0.0} 秒)。再按一次「暫時顯示」恢復裁剪。", $"\nEverything is shown for now and the frames are kept (display updated in {seconds:0.0} s). Click Show All again to resume cropping.")
@@ -219,7 +227,7 @@ namespace DrawingClip
         }
 
         /// <summary>選取剖面框的所有物件 (包括隱藏的部分) 並啟動 AutoCAD 的 MOVE；框會跟著移動。</summary>
-        [CommandMethod("DRAWINGCLIPMOVE", Flags | CommandFlags.UsePickSet | CommandFlags.Redraw)]
+        [CommandMethod("DRAWINGCLIPMOVE", NoUndo | CommandFlags.UsePickSet | CommandFlags.Redraw)]
         public static void Move()
         {
             Document doc = CadApp.DocumentManager.MdiActiveDocument;
@@ -244,19 +252,20 @@ namespace DrawingClip
                 return;
             }
             ClipRegistry.Clear(doc);
+            FrameHistory.Record(doc);
             double seconds = Regen(doc);
             doc.Editor.WriteMessage(Tr($"\n已全部還原 (更新畫面 {seconds:0.0} 秒)。", $"\nAll section frames removed (display updated in {seconds:0.0} s)."));
         }
 
         /// <summary>列出除錯資訊，供回報點選框線無效等問題。</summary>
-        [CommandMethod("DRAWINGCLIPINFO", Flags)]
+        [CommandMethod("DRAWINGCLIPINFO", NoUndo)]
         public static void Info()
         {
             Document doc = CadApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
             ClipSession session = ClipRegistry.Get(doc);
             doc.Editor.WriteMessage($"\nDrawingClip {typeof(Commands).Assembly.GetName().Version}, AutoCAD {CadApp.Version}, frames={session?.Frames.Count ?? 0} paused={session?.Paused}"
-                + $" viewports={ActiveViewportCount(doc.Database)}\n  {FrameClick.Report()}");
+                + $" viewports={ActiveViewportCount(doc.Database)}\n  {FrameClick.Report()}\n  {FrameHistory.Report(doc)}");
         }
 
         private static bool CheckSpace(Document doc)

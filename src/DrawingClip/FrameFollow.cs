@@ -30,17 +30,6 @@ namespace DrawingClip
             return anchors;
         }
 
-        public static void OnCommandEnded(object sender, CommandEventArgs e)
-        {
-            try
-            {
-                if (e.GlobalCommandName.StartsWith("DRAWINGCLIP", StringComparison.OrdinalIgnoreCase)) return;
-                var doc = (Document)sender;
-                if (Update(doc)) doc.Editor.Regen();
-            }
-            catch (System.Exception) { } // 跟隨失敗時框留在原處，不影響使用者的指令
-        }
-
         /// <summary>檢查並移動剖面框；有變更時傳回 true。呼叫端負責重生畫面。</summary>
         public static bool Update(Document doc)
         {

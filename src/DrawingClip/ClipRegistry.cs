@@ -209,8 +209,6 @@ namespace DrawingClip
             {
                 Sessions.Remove(doc);
                 old.Dispose();
-                doc.CommandEnded -= FrameFollow.OnCommandEnded;
-                doc.CommandCancelled -= FrameFollow.OnCommandEnded;
                 try
                 {
                     doc.Editor.PointFilter -= HiddenSnapFilter.OnPointFilter;
@@ -223,8 +221,6 @@ namespace DrawingClip
                 Sessions[doc] = new ClipSession(frames, suspended, editing, paused, old);
                 doc.Editor.PointFilter += HiddenSnapFilter.OnPointFilter;
                 doc.Editor.PointMonitor += FrameClick.OnPointMonitor;
-                doc.CommandEnded += FrameFollow.OnCommandEnded;
-                doc.CommandCancelled += FrameFollow.OnCommandEnded;
             }
             Rebuild();
         }
