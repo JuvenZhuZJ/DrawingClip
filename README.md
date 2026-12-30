@@ -15,7 +15,7 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 1. 選取平面圖物件，按 Enter。畫面上出現涵蓋這些物件的橙色框。
 2. 點一下切線要通過的位置 (可用物件鎖點)。
 3. 移動滑鼠決定方向：左右移動為水平，上下移動為垂直。點一下確定。
-4. 點選要保留的一側 (以綠色標示)。另一側立即隱藏。
+4. 點選要保留的一側 (綠色外框)。打紅叉的另一側立即隱藏。
 
 切線沿目前 UCS 的水平、垂直方向；斜的剖切線請先旋轉 UCS。要縮成窄帶，再拖動剖面框的其他邊即可。未選取的物件不受影響。一張圖可以有多個剖面框，各自調整、各自還原。
 
@@ -177,7 +177,7 @@ An AutoCAD plug-in (2019 to 2027, any language) that temporarily shows only part
 
 **Install**: close AutoCAD, run `DrawingClipSetup.exe` and click Install. The **Section Frame** tab appears in the ribbon. Later versions install from **Check for Updates**.
 
-**Create a frame**: click **New Frame**, select the plan objects and press Enter. Click where the cutting line should pass, move the mouse sideways (horizontal) or up/down (vertical) and click, then click the side to keep.
+**Create a frame**: click **New Frame**, select the plan objects and press Enter. Click where the cutting line should pass, move the mouse sideways (horizontal) or up/down (vertical) and click, then click the side to keep; the side with the red cross is hidden.
 
 **Change a frame**: with no command running, click its orange line. Blue squares resize it, green arrows flip it, the four-way arrow moves it with all its objects, and the red X deletes it. Press Enter when done.
 

@@ -193,6 +193,7 @@ public class ClipTests
         Assert.True(box.IsAlongLength(new(10, 10), new(20, 12))); Assert.False(box.IsAlongLength(new(10, 10), new(12, 0)));
         Box(box.Cut(new(40, 10), true, new(0, 45)), -2, 10, 102, 52); Box(box.Cut(new(40, 10), true, new(0, 5)), -2, -2, 102, 10);
         Box(box.Cut(new(40, 10), false, new(90, 5)), 40, -2, 102, 52); Box(box.Cut(new(40, 52), false, new(0, 5)), -2, -2, 40, 52);
+        Box(box.Cut(new(40, 10), true, new(0, 45), other: true), -2, -2, 102, 10); Box(box.Cut(new(40, 10), false, new(90, 5), other: true), -2, -2, 40, 52);
         Assert.Null(box.Cut(new(40, 60), true, new(0, 0))); Assert.Null(box.CutLine(new(-5, 10), false));
         Assert.Null(ClipBand.Around(new Pt[0], 1, 0));
         Assert.True(ClipBand.Around(new Pt[] { new(5, 5) }, 1, 0).Contains(new(5, 5)));

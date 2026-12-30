@@ -309,7 +309,7 @@ namespace DrawingClip
         protected override SamplerStatus Sampler(JigPrompts prompts)
         {
             var options = new JigPromptPointOptions(_choosingSide
-                ? Tr("\n點選要保留的一側: ", "\nClick the side to keep: ")
+                ? Tr("\n點選要保留的一側 (打叉的一側會隱藏): ", "\nClick the side to keep (the crossed-out side will be hidden): ")
                 : Tr("\n移動滑鼠決定切線方向 (左右移動為水平，上下移動為垂直)，點一下確定: ", "\nMove the mouse sideways for a horizontal line or up/down for a vertical one, then click: "))
             {
                 UserInputControls = UserInputControls.Accept3dCoordinates,
@@ -328,9 +328,12 @@ namespace DrawingClip
             if (line == null) return true;
             if (_choosingSide)
             {
-                draw.SubEntityTraits.Color = 3; // 綠色框 = 會保留的一側
+                // 游標所在側保留：綠色框；另一側會隱藏：紅色大叉
                 Pt[] c = _box.Cut(_through, AlongLength, Cursor).Corners();
+                draw.SubEntityTraits.Color = 3;
                 for (int i = 0; i < 4; i++) Line(draw, c[i], c[(i + 1) % 4]);
+                c = _box.Cut(_through, AlongLength, Cursor, other: true).Corners();
+                draw.SubEntityTraits.Color = 1;
                 Line(draw, c[0], c[2]);
                 Line(draw, c[1], c[3]);
             }

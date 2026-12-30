@@ -1,5 +1,7 @@
-1.9.1
-fae7d26d05b039c6eb03a296155649afb7e33d02db1297052883dc20c2fd63ba
+1.9.2
+d9097ab2279c940919f7eb591b746d728b455304b72bf2dcd63286232d698fa2
+- 選擇保留側時，紅色大叉改為標示「會被隱藏」的一側
 - 改進直接點選剖面框：游標停在框線上會變紅，點一下或雙擊即可調整
 ---
+- When choosing the side to keep, the red cross now marks the side that will be hidden
 - Clicking a section frame is more reliable: its line turns red under the cursor; click or double-click it to adjust

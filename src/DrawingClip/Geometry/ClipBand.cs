@@ -55,13 +55,13 @@ namespace DrawingClip.Geometry
             return u > Tol && u < _length - Tol ? new[] { At(u, -_half), At(u, _half) } : null;
         }
 
-        /// <summary>以通過 p 的切線切開，保留 side 所在的一側。</summary>
-        public ClipBand Cut(Pt p, bool alongLength, Pt side)
+        /// <summary>以通過 p 的切線切開，保留 side 所在的一側；other 為 true 時傳回被切掉的另一側。</summary>
+        public ClipBand Cut(Pt p, bool alongLength, Pt side, bool other = false)
         {
             if (CutLine(p, alongLength) == null) return null;
             double u0 = 0, u1 = _length, v0 = -_half, v1 = _half;
-            if (alongLength) { if (V(side) >= V(p)) v0 = V(p); else v1 = V(p); }
-            else { if (U(side) >= U(p)) u0 = U(p); else u1 = U(p); }
+            if (alongLength) { if (V(side) >= V(p) != other) v0 = V(p); else v1 = V(p); }
+            else { if (U(side) >= U(p) != other) u0 = U(p); else u1 = U(p); }
             return new ClipBand(At(u0, (v0 + v1) / 2), At(u1, (v0 + v1) / 2), v1 - v0);
         }
 
