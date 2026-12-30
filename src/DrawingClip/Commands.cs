@@ -101,7 +101,7 @@ namespace DrawingClip
             if (frame == null) return;
 
             // 真正開始拖動時才顯示完整圖形；只是點一下看看或刪除時，不必多重生一次
-            bool suspended = false, delete = false;
+            bool suspended = false, delete = false, move = false;
             ClipBand band = null;
             double seconds = 0;
             ClipRegistry.Set(doc, frames, null, frame);
@@ -113,7 +113,9 @@ namespace DrawingClip
                     suspended = true;
                     ClipRegistry.Set(doc, frames, frame.Ids, frame);
                     Regen(doc);
-                }, out delete);
+                }, out int action);
+                delete = action == RangeJig.DeleteHandle;
+                move = action == RangeJig.MoveHandle;
             }
             finally
             {
@@ -121,6 +123,13 @@ namespace DrawingClip
                 if (delete) ClipRegistry.Set(doc, frames.Where(f => f != frame).ToArray());
                 else ClipRegistry.Set(doc, frames.Select(f => f == frame && changed ? new ClipFrame(band, frame.Ids) : f).ToArray());
                 if (changed || suspended) seconds = Regen(doc);
+            }
+            if (move)
+            {
+                // 範圍有變更時框已換成新的物件，依位置找回
+                int index = frames.ToList().IndexOf(frame);
+                FrameClick.Run(doc, ClipRegistry.Frames(doc)[index], "DRAWINGCLIPMOVE");
+                return;
             }
             ed.WriteMessage(delete ? $"\n已刪除剖面框，還原其物件的顯示 (更新畫面 {seconds:0.0} 秒)。"
                 : band == null ? "\n已取消，剖面框未變更。"
@@ -185,6 +194,41 @@ namespace DrawingClip
             doc.Editor.WriteMessage($"\n已還原此剖面框，尚有 {frames.Count - 1} 個 (更新畫面 {seconds:0.0} 秒)。");
         }
 
+        /// <summary>切換：暫時完整顯示所有物件，或恢復裁剪。期間移動物件，框會跟著移動。</summary>
+        [CommandMethod("DRAWINGCLIPTOGGLE", Flags)]
+        public static void Toggle()
+        {
+            Document doc = CadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            ClipSession session = ClipRegistry.Get(doc);
+            if (session == null)
+            {
+                doc.Editor.WriteMessage("\n此圖檔目前沒有剖面框，請先新增。");
+                return;
+            }
+            bool pause = !session.Paused;
+            FrameFollow.Update(doc);
+            ClipRegistry.Set(doc, ClipRegistry.Frames(doc), paused: pause);
+            double seconds = Regen(doc);
+            doc.Editor.WriteMessage(pause
+                ? $"\n已暫時顯示完整圖形，剖面框仍保留 (更新畫面 {seconds:0.0} 秒)。再按一次「暫時顯示」恢復裁剪。"
+                : $"\n已恢復裁剪 (更新畫面 {seconds:0.0} 秒)。");
+        }
+
+        /// <summary>選取剖面框的所有物件 (包括隱藏的部分) 並啟動 AutoCAD 的 MOVE；框會跟著移動。</summary>
+        [CommandMethod("DRAWINGCLIPMOVE", Flags | CommandFlags.UsePickSet | CommandFlags.Redraw)]
+        public static void Move()
+        {
+            Document doc = CadApp.DocumentManager.MdiActiveDocument;
+            ClipFrame clicked = FrameClick.TakeClicked();
+            if (doc == null) return;
+            IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
+            ClipFrame frame = frames.Contains(clicked) ? clicked : PickFrame(doc.Editor, frames, "移動");
+            if (frame == null) return;
+            doc.Editor.SetImpliedSelection(frame.Ids.Where(id => !id.IsErased).ToArray());
+            doc.SendStringToExecute("_.MOVE ", true, false, false);
+        }
+
         /// <summary>還原全部剖面框。</summary>
         [CommandMethod("DRAWINGCLIPOFF", Flags)]
         public static void Off()
@@ -216,6 +260,11 @@ namespace DrawingClip
         private static ClipFrame PickFrame(Editor ed, IReadOnlyList<ClipFrame> frames, string purpose)
         {
             if (frames.Count == 0) ed.WriteMessage("\n此圖檔目前沒有剖面框，請先新增。");
+            if (ClipRegistry.Get(ed.Document)?.Paused == true) // 暫時顯示中看不到框，先恢復裁剪
+            {
+                ClipRegistry.Set(ed.Document, frames);
+                Regen(ed.Document);
+            }
             if (frames.Count <= 1) return frames.FirstOrDefault();
             PromptPointResult r = ed.GetPoint($"\n點選要{purpose}的剖面框: ");
             if (r.Status != PromptStatus.OK) return null;
@@ -301,9 +350,10 @@ namespace DrawingClip
 
         /// <summary>顯示可拖動的框，直到按 Enter 確認。按 Esc 或刪除時傳回 null。</summary>
         /// <param name="beforeDrag">每次開始拖動前呼叫。</param>
-        private static ClipBand Adjust(Editor ed, ClipBand band, System.Action beforeDrag, out bool delete)
+        /// <param name="action">點了叉叉或移動圖示時，為該控制點的編號。</param>
+        private static ClipBand Adjust(Editor ed, ClipBand band, System.Action beforeDrag, out int action)
         {
-            delete = false;
+            action = -1;
             while (true)
             {
                 var pick = new RangeJig(ed, band);
@@ -312,10 +362,10 @@ namespace DrawingClip
                 if (status != PromptStatus.OK || pick.Handle < 0) return null;
 
                 // 先當作「按住拖動」；若放開時滑鼠幾乎沒動，就是點選，改為移動後再點一下放下
-                if (pick.Handle == RangeJig.DeleteHandle)
+                if (pick.Handle == RangeJig.DeleteHandle || pick.Handle == RangeJig.MoveHandle)
                 {
-                    delete = true;
-                    return null;
+                    action = pick.Handle;
+                    return action == RangeJig.DeleteHandle ? null : band;
                 }
                 if (pick.Handle >= RangeJig.FlipHandle)
                 {

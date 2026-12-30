@@ -135,6 +135,15 @@ def off(i):  # 完整平面圖加還原箭頭
     i.arc(22, 22.5, 7, 215, 480, "blue", 2.6)
     i.poly([(11.2, 21.6), (13.2, 12.6), (20.6, 18.4)], "blue")
 
+def toggle(i):  # 燈泡，同內建的隱藏、隔離物件
+    if not i.small:
+        plan(i, 2, 2, 24, 24, wall="mid", fill="soft", door=False)
+        i.disc(21, 17, 9.6, None); i.erase(15, 22, 27, 32)
+    x, y, r = (21, 17, 8) if not i.small else (16, 12, 10)
+    i.disc(x, y, r, "line"); i.disc(x, y, r - max(1.1, 1 / i.k), "tint" if i.t is THEMES["light"] else "blue")
+    b = y + r - 1
+    i.rect(x - 4, b, x + 4, b + 4, "fill", "line"); i.rect(x - 2, b + 4, x + 2, b + 6, "line")
+
 def test(i):  # 檢查表
     i.rect(5, 4, 25, 30, "paper", "line")
     i.rect(10, 2, 20, 7, "fill", "line")
@@ -151,7 +160,7 @@ def update(i):  # 下載到電腦
     w = 2.5
     i.poly([(16 - w, 2), (16 + w, 2), (16 + w, 12), (22, 12), (16, 21), (10, 12), (16 - w, 12)], "blue")
 
-ICONS = (clip, edit, flip, add, off, test, update)
+ICONS = (clip, edit, flip, add, toggle, off, test, update)
 
 def draw(fn, n, theme):
     i = Icon(n, theme); fn(i); return i.out()

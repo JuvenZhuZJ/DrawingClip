@@ -120,6 +120,13 @@ namespace DrawingClip
                 ClipRegistry.Set(doc, new[] { first });
                 Refresh();
                 Check("還原一個剖面框：只有該框的部分消失", Picked(20, 40) == 0 && Picked(20, -5) == 1);
+
+                ClipRegistry.Set(doc, new[] { first }, paused: true);
+                Refresh();
+                Check("暫時顯示：隱藏的部分重新出現", Picked(20, 40) == 1);
+                ClipRegistry.Set(doc, new[] { first });
+                Refresh();
+                Check("恢復裁剪：再次隱藏", Picked(20, 40) == 0);
             }
             finally
             {

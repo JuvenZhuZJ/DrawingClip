@@ -16,7 +16,15 @@ namespace DrawingClip
     {
         public readonly ClipBand Band;
         public readonly HashSet<ObjectId> Ids;
-        public ClipFrame(ClipBand band, IEnumerable<ObjectId> ids) { Band = band; Ids = new HashSet<ObjectId>(ids); }
+        /// <summary>部分物件在建立此框時的位置，用來察覺物件被整批移動。</summary>
+        public readonly Dictionary<ObjectId, Pt> Anchors;
+
+        public ClipFrame(ClipBand band, IEnumerable<ObjectId> ids)
+        {
+            Band = band;
+            Ids = new HashSet<ObjectId>(ids);
+            Anchors = FrameFollow.Anchors(Ids);
+        }
     }
 
     /// <summary>一張 DWG 目前的裁剪狀態。只存在記憶體，不寫入圖檔；每次變更都建立新的一份。</summary>
@@ -25,6 +33,8 @@ namespace DrawingClip
         private const int MaxPlacements = 200000; // 避免極大量巢狀圖塊拖慢；超過的部分只少了切口端點
 
         public readonly IReadOnlyList<ClipFrame> Frames;
+        /// <summary>暫時完整顯示所有物件，也不顯示框；框本身保留。</summary>
+        public readonly bool Paused;
         /// <summary>每個被裁剪物件的可見範圍。同一物件屬於多個剖面框時取聯集。</summary>
         public readonly Dictionary<ObjectId, ClipRegion> Regions = new Dictionary<ObjectId, ClipRegion>();
         /// <summary>每個物件最近一次的繪製結果，供「加入物件」說明為何沒有被裁剪。</summary>
@@ -39,10 +49,13 @@ namespace DrawingClip
 
         /// <param name="suspended">編輯期間暫時完整顯示的物件。</param>
         /// <param name="editing">編輯中的剖面框，不顯示其靜態外框。</param>
-        public ClipSession(IEnumerable<ClipFrame> frames, ICollection<ObjectId> suspended, ClipFrame editing, ClipSession previous)
+        public ClipSession(IEnumerable<ClipFrame> frames, ICollection<ObjectId> suspended, ClipFrame editing, bool paused, ClipSession previous)
         {
             Frames = frames.ToArray();
+            Paused = paused;
             _blockExtents = previous?._blockExtents ?? new Dictionary<ObjectId, KeyValuePair<Matrix3d, Extents3d>>();
+
+            if (paused) return;
 
             var bands = new Dictionary<ObjectId, List<ClipBand>>();
             foreach (ClipFrame f in Frames)
@@ -183,13 +196,15 @@ namespace DrawingClip
         }
 
         /// <summary>設定指定圖檔的所有剖面框；空清單代表清除。呼叫端負責重生畫面。</summary>
-        public static void Set(Document doc, IReadOnlyCollection<ClipFrame> frames, ICollection<ObjectId> suspended = null, ClipFrame editing = null)
+        public static void Set(Document doc, IReadOnlyCollection<ClipFrame> frames, ICollection<ObjectId> suspended = null, ClipFrame editing = null, bool paused = false)
         {
             ClipSession old = Get(doc);
             if (old != null)
             {
                 Sessions.Remove(doc);
                 old.Dispose();
+                doc.CommandEnded -= FrameFollow.OnCommandEnded;
+                doc.CommandCancelled -= FrameFollow.OnCommandEnded;
                 try
                 {
                     doc.Editor.PointFilter -= HiddenSnapFilter.OnPointFilter;
@@ -199,9 +214,11 @@ namespace DrawingClip
             }
             if (frames.Count > 0)
             {
-                Sessions[doc] = new ClipSession(frames, suspended, editing, old);
+                Sessions[doc] = new ClipSession(frames, suspended, editing, paused, old);
                 doc.Editor.PointFilter += HiddenSnapFilter.OnPointFilter;
                 doc.Editor.PointMonitor += FrameClick.OnPointMonitor;
+                doc.CommandEnded += FrameFollow.OnCommandEnded;
+                doc.CommandCancelled += FrameFollow.OnCommandEnded;
             }
             Rebuild();
         }

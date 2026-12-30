@@ -90,6 +90,8 @@ namespace DrawingClip
             source.Items.Add(Setup(new RibbonButton(), "反轉", "DRAWINGCLIPFLIP", "flip", "將剖面框沿點選的邊翻到另一側，裁剪的物件不變。"));
             source.Items.Add(Setup(new RibbonButton(), "加入\n物件", "DRAWINGCLIPADD", "add", "有線條沒被裁掉時使用：選取它，加入剖面框。"));
 
+            source.Items.Add(Setup(new RibbonButton(), "暫時\n顯示", "DRAWINGCLIPTOGGLE", "toggle", "暫時完整顯示所有物件，再按一次恢復裁剪。期間整批移動物件，剖面框會跟著移動。"));
+
             // 上半部直接還原選定的框；箭頭清單提供「全部還原」
             var restore = new RibbonSplitButton { IsSplit = true, IsSynchronizedWithCurrentItem = false };
             Setup(restore, "還原\n顯示", "DRAWINGCLIPREMOVE", "off", "還原選定的剖面框。按下方箭頭可全部還原。");

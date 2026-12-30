@@ -146,6 +146,12 @@ namespace DrawingClip.Geometry
             return handle;
         }
 
+        public ClipBand Shift(double dx, double dy)
+        {
+            Pt a = At(0, 0), b = At(_length, 0);
+            return new ClipBand(new Pt(a.X + dx, a.Y + dy), new Pt(b.X + dx, b.Y + dy), Width);
+        }
+
         /// <summary>沿一條邊翻到另一側；大小不變。edge 0-3 依序為下、右、上、左 (框的局部方向)。</summary>
         public ClipBand Flip(int edge)
         {

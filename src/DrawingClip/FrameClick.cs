@@ -23,6 +23,13 @@ namespace DrawingClip
         private static Commands.ScreenPoint _hoverScreen;
         private static bool _swallowUp;
 
+        /// <summary>在目前指令結束後，對指定的剖面框執行另一個指令。</summary>
+        public static void Run(Document doc, ClipFrame frame, string command)
+        {
+            _clicked = frame;
+            doc.SendStringToExecute("_." + command + " ", true, false, false);
+        }
+
         public static ClipFrame TakeClicked()
         {
             ClipFrame frame = _clicked;
@@ -37,7 +44,7 @@ namespace DrawingClip
             {
                 _hover = null;
                 Document doc = e.Context.Document;
-                if (doc == null || !IsIdle()) return;
+                if (doc == null || ClipRegistry.Get(doc)?.Paused != false || !IsIdle()) return;
                 _hover = Hit(doc, EntityGeometry.ToPt(e.Context.RawPoint));
                 if (_hover == null) return;
                 _hoverDocument = doc;
@@ -62,16 +69,15 @@ namespace DrawingClip
                 _swallowUp = false;
 
                 Document doc = CadApp.DocumentManager.MdiActiveDocument;
-                if (doc == null || ClipRegistry.Get(doc) == null || !IsIdle()) return;
+                if (doc == null || ClipRegistry.Get(doc)?.Paused != false || !IsIdle()) return;
                 ClipFrame frame = TryLocate(doc, e.Message.hwnd, e.Message.lParam, out Pt p) ? Hit(doc, p) : Hovered(doc);
                 if (frame == null) return;
 
-                _clicked = frame;
                 _hover = null;
                 _swallowUp = true;
                 e.Handled = true;
                 // 不先送取消字元 (^C)：它可能連剛開始的調整一併取消
-                doc.SendStringToExecute("_.DRAWINGCLIPEDIT ", true, false, false);
+                Run(doc, frame, "DRAWINGCLIPEDIT");
             }
             catch (System.Exception) { _hover = null; }
         }

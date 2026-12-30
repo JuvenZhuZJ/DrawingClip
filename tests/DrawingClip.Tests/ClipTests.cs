@@ -195,6 +195,19 @@ public class ClipTests
     }
 
     [Fact]
+    public void FrameFollowsWhenMostObjectsMoveTogether()
+    {
+        static Pt? Find(params (double x, double y, double dx, double dy)[] m) => CommonShift.Find(
+            m.Select(p => new KeyValuePair<Pt, Pt>(new(p.x, p.y), new(p.x + p.dx, p.y + p.dy))).ToList());
+        var s = Find((0, 0, 500, 20), (1e6, 5, 500, 20), (7, 7, 0, 0));
+        Near(500, 20, s!.Value);
+        Assert.Null(Find((0, 0, 500, 0), (1, 1, 0, 0), (2, 2, 0, 0))); // 只移動少數物件
+        Assert.Null(Find((0, 0, 0, 0), (1, 1, 0, 0))); Assert.Null(Find());
+        Assert.Null(Find((0, 0, 1, 0), (1, 1, 2, 0), (2, 2, 3, 0)));   // 各自移動
+        Box(Band.Shift(5, -3), 5, -13, 105, 7);
+    }
+
+    [Fact]
     public void ScreenToWorld()
     {
         Pt At(double x, double y, double twist = 0)
