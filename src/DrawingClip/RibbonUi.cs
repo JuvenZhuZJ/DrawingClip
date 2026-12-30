@@ -14,7 +14,7 @@ namespace DrawingClip
     internal static class RibbonUi
     {
         private const string TabId = "DRAWINGCLIP_TAB";
-        private static bool _pending;
+        private static bool _pending, _rebuild;
 
         public static void Start()
         {
@@ -44,6 +44,11 @@ namespace DrawingClip
         private static void OnSystemVariableChanged(object sender, SystemVariableChangedEventArgs e)
         {
             if (string.Equals(e.Name, "WSCURRENT", StringComparison.OrdinalIgnoreCase)) CreateWhenIdle();
+            if (string.Equals(e.Name, "COLORTHEME", StringComparison.OrdinalIgnoreCase))
+            {
+                _rebuild = true; // 深色、淺色介面使用不同圖示
+                CreateWhenIdle();
+            }
         }
 
         private static void CreateWhenIdle()
@@ -60,7 +65,15 @@ namespace DrawingClip
             try
             {
                 RibbonControl ribbon = ComponentManager.Ribbon;
-                if (ribbon != null && ribbon.FindTab(TabId) == null) ribbon.Tabs.Add(CreateTab());
+                if (ribbon == null) return;
+                RibbonTab old = ribbon.FindTab(TabId);
+                if (old != null && !_rebuild) return;
+                _rebuild = false;
+                RibbonTab tab = CreateTab();
+                bool active = old != null && old.IsActive;
+                if (old != null) ribbon.Tabs.Remove(old);
+                ribbon.Tabs.Add(tab);
+                if (active) tab.IsActive = true;
             }
             catch (Exception ex)
             {
@@ -117,8 +130,9 @@ namespace DrawingClip
             double scale = 1;
             try { scale = GetDpiForSystem() / 96.0; }
             catch (EntryPointNotFoundException) { } // Windows 7/8
+            string theme = Convert.ToInt32(CadApp.GetSystemVariable("COLORTHEME")) == 0 ? "dark" : "light";
             int pixels = scale <= 1 ? size : scale <= 1.5 ? size * 3 / 2 : scale <= 2 ? size * 2 : size * 3;
-            using (Stream stream = typeof(RibbonUi).Assembly.GetManifestResourceStream($"DrawingClip.Icons.{name}{size}_{pixels}.png"))
+            using (Stream stream = typeof(RibbonUi).Assembly.GetManifestResourceStream($"DrawingClip.Icons.{name}_{theme}{size}_{pixels}.png"))
             {
                 var image = new BitmapImage();
                 image.BeginInit();
