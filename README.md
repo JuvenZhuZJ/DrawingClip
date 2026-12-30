@@ -41,6 +41,7 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 | 加入物件 | `DRAWINGCLIPADD` | 有物件沒被裁掉時：選取它，加入剖面框。若它已在裁剪中，會列出圖元資訊和繪製狀態供除錯。 |
 | 暫時顯示 | `DRAWINGCLIPTOGGLE` | 全部剖面框一起切換：暫時完整顯示所有物件，框改為虛線；再按一次恢復裁剪。 |
 |  | `DRAWINGCLIPMOVE` | 選取剖面框的所有物件並啟動 `MOVE`，和框上的十字箭頭相同。 |
+|  | `DRAWINGCLIPUNGROUP` | 解散剖面框物件的組，不影響剖面框。 |
 | 還原顯示 | `DRAWINGCLIPREMOVE` | 還原選定的剖面框。 |
 | 還原顯示 ▾ 全部還原 | `DRAWINGCLIPOFF` | 還原目前圖檔的所有剖面框。 |
 | 功能檢查 | `DRAWINGCLIPTEST` | 僅限空白圖。建立驗收圖形，用 AutoCAD 的鎖點和選取功能逐項檢查。 |
@@ -50,7 +51,7 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 
 若點框線沒有反應：點一次框線後執行 `DRAWINGCLIPINFO`，並回報顯示的內容。
 
-新增剖面框時，選取的物件會組成一般的 AutoCAD 群組，點一個即選取全部，移動時不會漏掉隱藏的部分。群組會存入圖檔，刪除剖面框後仍保留；用 `UNGROUP` 解散，或按 Ctrl+Shift+A 切換群組選取，以便單獨選取物件。
+新增剖面框時，選取的物件會組成一組，點一個即選取全部，移動時不會漏掉隱藏的部分。這只由外掛記住，不寫入圖檔；刪除剖面框後仍保留，直到關閉圖檔。用 `DRAWINGCLIPUNGROUP` 解散，或按 Ctrl+Shift+A 切換群組選取，以便單獨選取物件。
 
 整批移動物件時 (過半數物件的位移相同)，剖面框自動跟著移動，復原 (`U`) 也一樣。旋轉、縮放不會跟著改變，請事後調整範圍。
 
@@ -196,11 +197,12 @@ An AutoCAD plug-in (2019 to 2027, any language) that temporarily shows only part
 | Add Objects | `DRAWINGCLIPADD` | Add objects that were missed. |
 | Show All | `DRAWINGCLIPTOGGLE` | Show everything for now, with frames dashed; click again to resume cropping. |
 |  | `DRAWINGCLIPMOVE` | Move a frame with all its objects. |
+|  | `DRAWINGCLIPUNGROUP` | Ungroup the objects of a frame. |
 | Remove Frame | `DRAWINGCLIPREMOVE` | Remove one frame. |
 | Remove Frame ▾ Remove All Frames | `DRAWINGCLIPOFF` | Remove every frame. |
 | Self Test | `DRAWINGCLIPTEST` | Check the plug-in in a new, empty drawing. |
 | Check for Updates | `DRAWINGCLIPUPDATE` | Download and install a new version. |
 
-The objects of a new frame become a normal AutoCAD group, so clicking one selects them all, including hidden parts. The group is saved in the drawing and stays after the frame is deleted. Use `UNGROUP` to remove it, or Ctrl+Shift+A to turn group selection on or off.
+The objects of a new frame are grouped, so clicking one selects them all, including hidden parts. Only the plug-in remembers this: nothing is saved in the drawing. The grouping stays after the frame is deleted, until you close the drawing. Use `DRAWINGCLIPUNGROUP` to remove it, or Ctrl+Shift+A to turn group selection on or off.
 
 AutoCAD's undo and redo also work on section frames. Frames exist only in memory: a reopened drawing shows everything. Plots also show the cropped view, so remove the frames before plotting.
