@@ -1,11 +1,13 @@
-1.12.1
-ff1d86804797f27a73f22a09fb2f7acd1dc5d972fab7a319da4f5a46b3825633
+1.12.2
+76fef460e31f690408993c268f240cb410f913798356a0f0c6ffb13d70607b15
+- 滑鼠碰到剖面框的方塊時，十字游標會跳到方塊中心，與 AutoCAD 的掣點相同
 - 控制點只在滑鼠移到上面時才變色，必須點在上面才能拖動；只是靠近不會有反應
 - 眼睛移到紅色叉叉正下方；點了之後圖示會留在畫面上，可以馬上再點一次恢復裁剪
 - 翻轉改用方向相反的雙箭頭圖示，不再像是移動
 - 改善單擊橘色框線的反應
 - 重要修正：圖面有剖面框時，在開新圖檔等對話框中點選按鈕，可能造成 AutoCAD 當掉
 ---
+- The crosshair jumps to the center of a frame's square when the mouse touches it, like AutoCAD's own grips
 - Handles light up only when the mouse is on them, and you have to click on them to drag; being near them does nothing
 - The eye is now right below the red X, and the icons stay after you click it, so you can switch back at once
 - Flip icons are two arrows pointing in opposite directions, so they no longer look like move arrows
