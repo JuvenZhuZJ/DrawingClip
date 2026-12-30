@@ -17,8 +17,23 @@ namespace DrawingClip
         internal const short FrameColor = 30;
         private readonly List<Polyline> _shapes = new List<Polyline>();
 
+        public readonly ClipBand Band;
+        private bool _hot;
+
+        public void SetHot(bool hot)
+        {
+            if (hot == _hot) return;
+            _hot = hot;
+            foreach (Polyline shape in _shapes)
+            {
+                shape.ColorIndex = hot ? 1 : FrameColor;
+                TransientManager.CurrentTransientManager.UpdateTransient(shape, new IntegerCollection());
+            }
+        }
+
         public RangeFrame(ClipBand band)
         {
+            Band = band;
             try
             {
                 Add(band.Corners(), FrameColor);

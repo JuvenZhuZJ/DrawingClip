@@ -248,6 +248,17 @@ namespace DrawingClip
             doc.Editor.WriteMessage(Tr($"\n已全部還原 (更新畫面 {seconds:0.0} 秒)。", $"\nAll section frames removed (display updated in {seconds:0.0} s)."));
         }
 
+        /// <summary>列出除錯資訊，供回報點選框線無效等問題。</summary>
+        [CommandMethod("DRAWINGCLIPINFO", Flags)]
+        public static void Info()
+        {
+            Document doc = CadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            ClipSession session = ClipRegistry.Get(doc);
+            doc.Editor.WriteMessage($"\nDrawingClip {typeof(Commands).Assembly.GetName().Version}, AutoCAD {CadApp.Version}, frames={session?.Frames.Count ?? 0} paused={session?.Paused}"
+                + $" viewports={ActiveViewportCount(doc.Database)}\n  {FrameClick.Report()}");
+        }
+
         private static bool CheckSpace(Document doc)
         {
             string problem = null;

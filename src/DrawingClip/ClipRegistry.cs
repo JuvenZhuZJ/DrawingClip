@@ -71,6 +71,12 @@ namespace DrawingClip
             foreach (var pair in bands) Regions[pair.Key] = new ClipRegion(pair.Value.ToArray());
         }
 
+        /// <summary>游標停在框線上時變紅，表示可以點選；null 為全部恢復原色。</summary>
+        public void Highlight(ClipFrame frame)
+        {
+            foreach (RangeFrame outline in _outlines) outline.SetHot(frame != null && outline.Band == frame.Band);
+        }
+
         public void Dispose()
         {
             foreach (RangeFrame outline in _outlines) outline.Dispose();
@@ -260,7 +266,7 @@ namespace DrawingClip
             // Overruling 是全程式共用開關；其他外掛可能也在用，解除時不關閉
             if (!Overrule.Overruling) Overrule.Overruling = true;
             CadApp.DocumentManager.DocumentToBeDestroyed += OnDocumentToBeDestroyed;
-            CadApp.PreTranslateMessage += FrameClick.OnMessage;
+            FrameClick.Start();
         }
 
         private static void Add(RXClass cls, Overrule overrule)
@@ -273,7 +279,7 @@ namespace DrawingClip
         {
             if (_overrules == null) return;
             CadApp.DocumentManager.DocumentToBeDestroyed -= OnDocumentToBeDestroyed;
-            CadApp.PreTranslateMessage -= FrameClick.OnMessage;
+            FrameClick.Stop();
             foreach (var pair in _overrules) Overrule.RemoveOverrule(pair.Key, pair.Value);
             foreach (Overrule o in _overrules.Select(p => p.Value).Distinct().ToArray()) o.Dispose();
             _overrules = null;

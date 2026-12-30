@@ -1,9 +1,5 @@
-1.9.0
-44efa13f0c30486962349ca7325339538be854162c5152cfd61ceb99b82ee65b
-- 新增英文介面：英文版 AutoCAD 自動顯示英文
-- 新增「暫時顯示」；整批移動物件時，剖面框會跟著移動
-- 新增剖面框改為點切線、選保留側
+1.9.1
+fae7d26d05b039c6eb03a296155649afb7e33d02db1297052883dc20c2fd63ba
+- 改進直接點選剖面框：游標停在框線上會變紅，點一下或雙擊即可調整
 ---
-- English interface, shown automatically in English AutoCAD
-- Show All button; frames follow when their objects are moved together
-- New frames: place a cutting line, then click the side to keep
+- Clicking a section frame is more reliable: its line turns red under the cursor; click or double-click it to adjust

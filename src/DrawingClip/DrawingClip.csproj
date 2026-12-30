@@ -12,7 +12,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>DrawingClip</AssemblyName>
     <RootNamespace>DrawingClip</RootNamespace>
-    <Version>1.9.0</Version>
+    <Version>1.9.1</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <BundleDir>$(MSBuildThisFileDirectory)../../dist/DrawingClip.bundle/</BundleDir>
   </PropertyGroup>
