@@ -19,9 +19,16 @@ namespace DrawingClip
         /// <summary>部分物件在建立此框時的位置，用來察覺物件被整批移動。</summary>
         public readonly Dictionary<ObjectId, Pt> Anchors;
 
-        public ClipFrame(ClipBand band, IEnumerable<ObjectId> ids)
+        /// <summary>暫時完整顯示：框改以虛線標示，物件不裁剪。</summary>
+        public readonly bool Paused;
+
+        public ClipFrame With(ClipBand band) => new ClipFrame(band, Ids, Paused);
+        public ClipFrame With(bool paused) => new ClipFrame(Band, Ids, paused);
+
+        public ClipFrame(ClipBand band, IEnumerable<ObjectId> ids, bool paused = false)
         {
             Band = band;
+            Paused = paused;
             Ids = new HashSet<ObjectId>(ids);
             Anchors = FrameFollow.Anchors(Ids);
         }
@@ -33,8 +40,6 @@ namespace DrawingClip
         private const int MaxPlacements = 200000; // 避免極大量巢狀圖塊拖慢；超過的部分只少了切口端點
 
         public readonly IReadOnlyList<ClipFrame> Frames;
-        /// <summary>暫時完整顯示所有物件；框改以虛線顯示。</summary>
-        public readonly bool Paused;
         /// <summary>每個被裁剪物件的可見範圍。同一物件屬於多個剖面框時取聯集。</summary>
         public readonly Dictionary<ObjectId, ClipRegion> Regions = new Dictionary<ObjectId, ClipRegion>();
         /// <summary>每個物件最近一次的繪製結果，供「加入物件」說明為何沒有被裁剪。</summary>
@@ -49,25 +54,23 @@ namespace DrawingClip
 
         /// <param name="suspended">編輯期間暫時完整顯示的物件。</param>
         /// <param name="editing">編輯中的剖面框，不顯示其靜態外框。</param>
-        public ClipSession(IEnumerable<ClipFrame> frames, ICollection<ObjectId> suspended, ClipFrame editing, bool paused, ClipSession previous)
+        public ClipSession(IEnumerable<ClipFrame> frames, ICollection<ObjectId> suspended, ClipFrame editing, ClipSession previous)
         {
             Frames = frames.ToArray();
-            Paused = paused;
             _blockExtents = previous?._blockExtents ?? new Dictionary<ObjectId, KeyValuePair<Matrix3d, Extents3d>>();
 
-            if (paused)
-            {
-                foreach (ClipFrame f in Frames) _outlines.Add(new RangeFrame(f.Band, paused: true));
-                return;
-            }
+            // 暫時顯示的框：它的物件一律完整顯示，即使也屬於其他框
+            var full = new HashSet<ObjectId>(suspended ?? new ObjectId[0]);
+            foreach (ClipFrame f in Frames)
+                if (f.Paused) full.UnionWith(f.Ids);
 
             var bands = new Dictionary<ObjectId, List<ClipBand>>();
             foreach (ClipFrame f in Frames)
             {
-                if (f != editing) _outlines.Add(new RangeFrame(f.Band));
+                if (f != editing) _outlines.Add(new RangeFrame(f.Band, f.Paused));
                 foreach (ObjectId id in f.Ids)
                 {
-                    if (suspended != null && suspended.Contains(id)) continue;
+                    if (full.Contains(id)) continue;
                     if (!bands.TryGetValue(id, out List<ClipBand> list)) bands[id] = list = new List<ClipBand>();
                     list.Add(f.Band);
                 }
@@ -206,7 +209,7 @@ namespace DrawingClip
         }
 
         /// <summary>設定指定圖檔的所有剖面框；空清單代表清除。呼叫端負責重生畫面。</summary>
-        public static void Set(Document doc, IReadOnlyCollection<ClipFrame> frames, ICollection<ObjectId> suspended = null, ClipFrame editing = null, bool paused = false)
+        public static void Set(Document doc, IReadOnlyCollection<ClipFrame> frames, ICollection<ObjectId> suspended = null, ClipFrame editing = null)
         {
             ClipSession old = Get(doc);
             if (old != null)
@@ -222,7 +225,7 @@ namespace DrawingClip
             }
             if (frames.Count > 0)
             {
-                Sessions[doc] = new ClipSession(frames, suspended, editing, paused, old);
+                Sessions[doc] = new ClipSession(frames, suspended, editing, old);
                 doc.Editor.PointFilter += HiddenSnapFilter.OnPointFilter;
                 doc.Editor.PointMonitor += FrameClick.OnPointMonitor;
             }

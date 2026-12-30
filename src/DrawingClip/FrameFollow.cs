@@ -46,11 +46,11 @@ namespace DrawingClip
                         if (TryLocate(tr, anchor.Key, out Pt now)) pairs.Add(new KeyValuePair<Pt, Pt>(anchor.Value, now));
                     Pt? shift = CommonShift.Find(pairs);
                     changed |= shift != null;
-                    frames.Add(shift == null ? frame : new ClipFrame(frame.Band.Shift(shift.Value.X, shift.Value.Y), frame.Ids));
+                    frames.Add(shift == null ? frame : frame.With(frame.Band.Shift(shift.Value.X, shift.Value.Y)));
                 }
                 tr.Commit();
             }
-            if (changed) ClipRegistry.Set(doc, frames, paused: session.Paused);
+            if (changed) ClipRegistry.Set(doc, frames);
             return changed;
         }
 

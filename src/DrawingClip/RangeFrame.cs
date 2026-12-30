@@ -18,6 +18,7 @@ namespace DrawingClip
         private readonly List<Polyline> _shapes = new List<Polyline>();
 
         public readonly ClipBand Band;
+        private readonly short _color;
         private bool _hot;
 
         public void SetHot(bool hot)
@@ -26,7 +27,7 @@ namespace DrawingClip
             _hot = hot;
             foreach (Polyline shape in _shapes)
             {
-                shape.ColorIndex = hot ? 1 : FrameColor;
+                shape.ColorIndex = hot ? (short)1 : _color;
                 TransientManager.CurrentTransientManager.UpdateTransient(shape, new IntegerCollection());
             }
         }
@@ -35,19 +36,20 @@ namespace DrawingClip
         public RangeFrame(ClipBand band, bool paused = false)
         {
             Band = band;
+            _color = paused ? PausedColor : FrameColor;
             try
             {
-                if (!paused) Add(band.Corners(), FrameColor);
-                else foreach (Pt[] dash in band.Dashes()) Add(dash, PausedColor);
+                if (!paused) Add(band.Corners());
+                else foreach (Pt[] dash in band.Dashes()) Add(dash);
             }
             catch (System.Exception) { Dispose(); } // 框只是輔助顯示，失敗不影響裁剪
         }
 
         public static double ViewHeight() => Convert.ToDouble(CadApp.GetSystemVariable("VIEWSIZE"));
 
-        private void Add(Pt[] points, short color)
+        private void Add(Pt[] points)
         {
-            var shape = new Polyline(points.Length) { Closed = points.Length > 2, ColorIndex = color };
+            var shape = new Polyline(points.Length) { Closed = points.Length > 2, ColorIndex = _color };
             for (int i = 0; i < points.Length; i++) shape.AddVertexAt(i, new Point2d(points[i].X, points[i].Y), 0, 0, 0);
             _shapes.Add(shape);
             // 空集合 = 所有視埠
@@ -85,6 +87,9 @@ namespace DrawingClip
         public const int FlipHandle = 10;
         /// <summary>框左上角外側的移動圖示：物件和框一起移動。</summary>
         public const int MoveHandle = 14;
+        /// <summary>框右下角外側的眼睛：張開為裁剪中，閉上為暫時完整顯示。</summary>
+        public const int EyeHandle = 15;
+        private readonly bool _paused;
         private readonly Pt _from;
         private Point3d _cursor;
         private double _drawnHeight; // 上次繪製時的視圖高度
@@ -96,8 +101,9 @@ namespace DrawingClip
         public Pt Cursor => EntityGeometry.ToPt(_cursor);
 
         /// <summary>選控制點。</summary>
-        public RangeJig(Editor ed, ClipBand band)
+        public RangeJig(Editor ed, ClipBand band, bool paused)
         {
+            _paused = paused;
             _ed = ed;
             Result = _start = band;
             Handle = -1;
@@ -105,7 +111,7 @@ namespace DrawingClip
 
         /// <summary>拖動已選的控制點。</summary>
         /// <param name="releaseDrops">放開滑鼠鍵也算放下 (按住拖動)。</param>
-        public RangeJig(Editor ed, ClipBand band, int handle, Pt from, bool releaseDrops) : this(ed, band)
+        public RangeJig(Editor ed, ClipBand band, int handle, Pt from, bool releaseDrops) : this(ed, band, false)
         {
             _dragging = true;
             _releaseDrops = releaseDrops;
@@ -151,6 +157,7 @@ namespace DrawingClip
         }
 
         private Pt DeletePoint() => OutsideCorner(2);
+        private Pt EyePoint() => OutsideCorner(1);
         private Pt MovePoint() => OutsideCorner(3);
 
         private Pt OutsideCorner(int index)
@@ -181,6 +188,8 @@ namespace DrawingClip
                 magnet = FlipPoint(i);
                 if (p.DistanceXY(magnet) <= Pixels(IconReach)) return FlipHandle + i;
             }
+            magnet = EyePoint();
+            if (p.DistanceXY(magnet) <= Pixels(IconReach)) return EyeHandle;
             magnet = MovePoint();
             if (p.DistanceXY(magnet) <= Pixels(IconReach)) return MoveHandle;
             magnet = DeletePoint();
@@ -203,7 +212,7 @@ namespace DrawingClip
         {
             var options = new JigPromptPointOptions(_dragging
                 ? Tr("\n移到新位置 (可使用目前開啟的物件鎖點)，點一下放下: ", "\nMove to the new position (your running object snaps work) and click: ")
-                : Tr("\n點方塊調整、框內移動、箭頭翻到另一側、十字箭頭連同物件移動、叉叉刪除，按 Enter 完成: ", "\nSquares resize, inside moves the frame, arrows flip, four-way arrow moves the objects too, X deletes. Press Enter when done: "))
+                : Tr("\n點方塊調整、框內移動、箭頭翻到另一側、十字箭頭連同物件移動、眼睛暫時顯示、叉叉刪除，按 Enter 完成: ", "\nSquares resize, inside moves the frame, arrows flip, four-way arrow moves the objects too, eye shows everything or crops again, X deletes. Press Enter when done: "))
             {
                 UserInputControls = UserInputControls.Accept3dCoordinates
                     | (_dragging ? 0 : UserInputControls.NullResponseAccepted)
@@ -256,6 +265,7 @@ namespace DrawingClip
             for (int i = 0; i < 4; i++)
                 Fill(draw, Handle == FlipHandle + i ? active : _gripColor, GripShapes.Arrow(FlipPoint(i), Outward(i).X, Outward(i).Y, g));
             Fill(draw, Handle == MoveHandle ? active : _gripColor, GripShapes.FourWay(MovePoint(), g));
+            Fill(draw, Handle == EyeHandle ? active : _gripColor, GripShapes.Eye(EyePoint(), g, !_paused));
             Fill(draw, Handle == DeleteHandle ? active : (short)1, GripShapes.Cross(DeletePoint(), g));
             return true;
         }

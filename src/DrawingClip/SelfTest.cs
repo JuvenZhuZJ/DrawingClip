@@ -122,7 +122,7 @@ namespace DrawingClip
                 Refresh();
                 Check(Tr("還原一個剖面框：只有該框的部分消失", "One frame removed: only its part disappears"), Picked(20, 40) == 0 && Picked(20, -5) == 1);
 
-                ClipRegistry.Set(doc, new[] { first }, paused: true);
+                ClipRegistry.Set(doc, new[] { first.With(true) });
                 Refresh();
                 Check(Tr("暫時顯示：隱藏的部分重新出現", "Show All: hidden parts reappear"), Picked(20, 40) == 1);
                 ClipRegistry.Set(doc, new[] { first });

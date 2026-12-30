@@ -14,17 +14,11 @@ namespace DrawingClip
     /// </summary>
     internal static class FrameHistory
     {
-        private sealed class State
-        {
-            public IReadOnlyCollection<ClipFrame> Frames = new ClipFrame[0];
-            public bool Paused;
-        }
-
         private sealed class History
         {
             public ObjectId Marker;
             public int Current;
-            public readonly List<State> States = new List<State> { new State() }; // 0 = 沒有剖面框
+            public readonly List<IReadOnlyCollection<ClipFrame>> States = new List<IReadOnlyCollection<ClipFrame>> { new ClipFrame[0] }; // 0 = 沒有剖面框
         }
 
         private static readonly Dictionary<Document, History> Histories = new Dictionary<Document, History>();
@@ -40,7 +34,7 @@ namespace DrawingClip
                 doc.CommandCancelled += OnCommandEnded;
                 if (Histories.Count == 1) CadApp.DocumentManager.DocumentToBeDestroyed += OnDocumentToBeDestroyed;
             }
-            h.States.Add(new State { Frames = ClipRegistry.Frames(doc).ToArray(), Paused = ClipRegistry.Get(doc)?.Paused == true });
+            h.States.Add(ClipRegistry.Frames(doc).ToArray());
             h.Current = h.States.Count - 1;
 
             doc.PushDbmod(); // 圖面沒有真正變更，不應因此提示存檔
@@ -113,7 +107,7 @@ namespace DrawingClip
             }
             if (n == h.Current || n < 0 || n >= h.States.Count) return false;
             h.Current = n;
-            ClipRegistry.Set(doc, h.States[n].Frames, paused: h.States[n].Paused);
+            ClipRegistry.Set(doc, h.States[n]);
             return true;
         }
 

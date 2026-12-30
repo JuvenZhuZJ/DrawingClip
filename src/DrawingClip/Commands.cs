@@ -84,7 +84,7 @@ namespace DrawingClip
             {
                 if (added != null || suspended)
                 {
-                    ClipRegistry.Set(doc, added == null ? frames : frames.Concat(new[] { added }).ToArray());
+                    ClipRegistry.Set(doc, added == null ? frames : frames.Select(f => f.Paused && f.Ids.Overlaps(ids) ? f.With(false) : f).Concat(new[] { added }).ToArray()); // 否則新框裁不到這些物件
                     if (added != null) FrameHistory.Record(doc);
                     seconds = Regen(doc);
                 }
@@ -107,27 +107,28 @@ namespace DrawingClip
             if (frame == null) return;
 
             // 真正開始拖動時才顯示完整圖形；只是點一下看看或刪除時，不必多重生一次
-            bool suspended = false, delete = false, move = false;
+            bool suspended = false, delete = false, move = false, toggle = false;
             ClipBand band = null;
             double seconds = 0;
             ClipRegistry.Set(doc, frames, null, frame);
             try
             {
-                band = Adjust(ed, frame.Band, () =>
+                band = Adjust(ed, frame.Band, frame.Paused, () =>
                 {
-                    if (suspended) return;
+                    if (suspended || frame.Paused) return;
                     suspended = true;
                     ClipRegistry.Set(doc, frames, frame.Ids, frame);
                     Regen(doc);
                 }, out int action);
                 delete = action == RangeJig.DeleteHandle;
                 move = action == RangeJig.MoveHandle;
+                toggle = action == RangeJig.EyeHandle;
             }
             finally
             {
-                bool changed = delete || (band != null && band != frame.Band);
+                bool changed = delete || toggle || (band != null && band != frame.Band);
                 if (delete) ClipRegistry.Set(doc, frames.Where(f => f != frame).ToArray());
-                else ClipRegistry.Set(doc, frames.Select(f => f == frame && changed ? new ClipFrame(band, frame.Ids) : f).ToArray());
+                else ClipRegistry.Set(doc, frames.Select(f => f == frame && changed ? new ClipFrame(band, frame.Ids, frame.Paused != toggle) : f).ToArray());
                 if (changed) FrameHistory.Record(doc);
                 if (changed || suspended) seconds = Regen(doc);
             }
@@ -139,6 +140,9 @@ namespace DrawingClip
                 return;
             }
             ed.WriteMessage(delete ? Tr($"\n已刪除剖面框，還原其物件的顯示 (更新畫面 {seconds:0.0} 秒)。", $"\nSection frame deleted and its objects restored (display updated in {seconds:0.0} s).")
+                : toggle ? (frame.Paused
+                    ? Tr($"\n已恢復此剖面框的裁剪 (更新畫面 {seconds:0.0} 秒)。", $"\nThis section frame is cropping again (display updated in {seconds:0.0} s).")
+                    : Tr($"\n已暫時完整顯示此剖面框的物件，虛線為框的位置 (更新畫面 {seconds:0.0} 秒)。", $"\nThis frame's objects are shown in full for now; the dashed line marks the frame (display updated in {seconds:0.0} s)."))
                 : band == null ? Tr("\n已取消，剖面框未變更。", "\nCanceled. The section frame was not changed.")
                 : Tr($"\n剖面框範圍 {band.Length:0.###} × {band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。", $"\nSection frame range {band.Length:0.###} x {band.Width:0.###} (display updated in {seconds:0.0} s)."));
         }
@@ -157,7 +161,7 @@ namespace DrawingClip
             if (r.Status != PromptStatus.OK) return;
 
             int edge = frame.Band.NearestEdge(EntityGeometry.ToPt(r.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
-            ClipRegistry.Set(doc, frames.Select(f => f == frame ? new ClipFrame(f.Band.Flip(edge), f.Ids) : f).ToArray());
+            ClipRegistry.Set(doc, frames.Select(f => f == frame ? f.With(f.Band.Flip(edge)) : f).ToArray());
             FrameHistory.Record(doc);
             double seconds = Regen(doc);
             ed.WriteMessage(Tr($"\n剖面框已翻到另一側 (更新畫面 {seconds:0.0} 秒)。再點一次相對的邊可翻回。", $"\nSection frame flipped (display updated in {seconds:0.0} s). Flip across the opposite edge to go back."));
@@ -183,7 +187,7 @@ namespace DrawingClip
             foreach (ObjectId id in ids.Where(frame.Ids.Contains).Take(5)) ed.WriteMessage(Tr("\n[已在裁剪中] ", "\n[Already in frame] ") + Describe(id, session, frame.Band));
             if (added.Length == 0) return;
 
-            ClipRegistry.Set(doc, frames.Select(f => f == frame ? new ClipFrame(f.Band, f.Ids.Concat(added)) : f).ToArray());
+            ClipRegistry.Set(doc, frames.Select(f => f == frame ? new ClipFrame(f.Band, f.Ids.Concat(added), f.Paused) : f).ToArray());
             FrameHistory.Record(doc);
             double seconds = Regen(doc);
             ed.WriteMessage(Tr($"\n已加入 {added.Length} 個先前沒有選到的物件 (更新畫面 {seconds:0.0} 秒)。", $"\n{added.Length} objects added to the frame (display updated in {seconds:0.0} s)."));
@@ -216,9 +220,9 @@ namespace DrawingClip
                 doc.Editor.WriteMessage(Tr("\n此圖檔目前沒有剖面框，請先新增。", "\nThis drawing has no section frame. Add one first."));
                 return;
             }
-            bool pause = !session.Paused;
+            bool pause = session.Frames.Any(f => !f.Paused);
             FrameFollow.Update(doc);
-            ClipRegistry.Set(doc, ClipRegistry.Frames(doc), paused: pause);
+            ClipRegistry.Set(doc, ClipRegistry.Frames(doc).Select(f => f.With(pause)).ToArray());
             FrameHistory.Record(doc);
             double seconds = Regen(doc);
             doc.Editor.WriteMessage(pause
@@ -264,7 +268,7 @@ namespace DrawingClip
             Document doc = CadApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
             ClipSession session = ClipRegistry.Get(doc);
-            doc.Editor.WriteMessage($"\nDrawingClip {typeof(Commands).Assembly.GetName().Version}, AutoCAD {CadApp.Version}, frames={session?.Frames.Count ?? 0} paused={session?.Paused}"
+            doc.Editor.WriteMessage($"\nDrawingClip {typeof(Commands).Assembly.GetName().Version}, AutoCAD {CadApp.Version}, frames={session?.Frames.Count ?? 0} paused={session?.Frames.Count(f => f.Paused)}"
                 + $" viewports={ActiveViewportCount(doc.Database)}\n  {FrameClick.Report()}\n  {FrameHistory.Report(doc)}");
         }
 
@@ -283,11 +287,6 @@ namespace DrawingClip
         private static ClipFrame PickFrame(Editor ed, IReadOnlyList<ClipFrame> frames, string purpose)
         {
             if (frames.Count == 0) ed.WriteMessage(Tr("\n此圖檔目前沒有剖面框，請先新增。", "\nThis drawing has no section frame. Add one first."));
-            if (ClipRegistry.Get(ed.Document)?.Paused == true) // 暫時顯示中看不到框，先恢復裁剪
-            {
-                ClipRegistry.Set(ed.Document, frames);
-                Regen(ed.Document);
-            }
             if (frames.Count <= 1) return frames.FirstOrDefault();
             PromptPointResult r = ed.GetPoint(Tr($"\n點選要{purpose}的剖面框: ", $"\nClick the section frame to {purpose}: "));
             if (r.Status != PromptStatus.OK) return null;
@@ -374,19 +373,19 @@ namespace DrawingClip
 
         /// <summary>顯示可拖動的框，直到按 Enter 確認。按 Esc 或刪除時傳回 null。</summary>
         /// <param name="beforeDrag">每次開始拖動前呼叫。</param>
-        /// <param name="action">點了叉叉或移動圖示時，為該控制點的編號。</param>
-        private static ClipBand Adjust(Editor ed, ClipBand band, System.Action beforeDrag, out int action)
+        /// <param name="action">點了叉叉、眼睛或移動圖示時，為該控制點的編號。</param>
+        private static ClipBand Adjust(Editor ed, ClipBand band, bool paused, System.Action beforeDrag, out int action)
         {
             action = -1;
             while (true)
             {
-                var pick = new RangeJig(ed, band);
+                var pick = new RangeJig(ed, band, paused);
                 PromptStatus status = pick.Run();
                 if (pick.Finished) return band;
                 if (status != PromptStatus.OK || pick.Handle < 0) return null;
 
                 // 先當作「按住拖動」；若放開時滑鼠幾乎沒動，就是點選，改為移動後再點一下放下
-                if (pick.Handle == RangeJig.DeleteHandle || pick.Handle == RangeJig.MoveHandle)
+                if (pick.Handle == RangeJig.DeleteHandle || pick.Handle == RangeJig.MoveHandle || pick.Handle == RangeJig.EyeHandle)
                 {
                     action = pick.Handle;
                     return action == RangeJig.DeleteHandle ? null : band;

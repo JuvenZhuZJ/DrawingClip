@@ -71,18 +71,14 @@ namespace DrawingClip
                 doc = e.Context.Document;
                 ClipSession session = doc == null ? null : ClipRegistry.Get(doc);
                 if (session != null && IsIdle()) hover = Hit(doc, EntityGeometry.ToPt(e.Context.RawPoint));
-                if (hover != null && session.Paused)
-                {
-                    // 只提示，不攔截點選，以免妨礙選取物件
-                    e.AppendToolTipText(Tr("此處有剖面框，目前暫時顯示完整圖形。按「暫時顯示」恢復裁剪。", "There is a section frame here, currently showing everything. Click Show All to resume cropping."));
-                    hover = null;
-                }
                 if (hover != null)
                 {
                     _hovers++;
                     _hoverDocument = doc;
                     Commands.GetCursorPos(out _hoverScreen);
-                    e.AppendToolTipText(Tr("剖面框：點一下調整或刪除", "Section frame: click to adjust or delete"));
+                    e.AppendToolTipText(hover.Paused
+                        ? Tr("此處有剖面框，目前暫時完整顯示。點一下，再點眼睛恢復裁剪", "Section frame, currently showing everything: click it, then the eye, to resume cropping")
+                        : Tr("剖面框：點一下調整、暫時顯示或刪除", "Section frame: click to adjust, show everything or delete"));
                 }
                 if (hover != _hover && doc != null) ClipRegistry.Get(doc)?.Highlight(hover);
             }
@@ -117,7 +113,7 @@ namespace DrawingClip
             {
                 _doubleClicks++;
                 Document doc = CadApp.DocumentManager.MdiActiveDocument;
-                if (doc == null || ClipRegistry.Get(doc)?.Paused != false || !IsIdle() || _clicked != null) return;
+                if (doc == null || ClipRegistry.Get(doc) == null || !IsIdle() || _clicked != null) return;
                 ClipFrame frame = Hit(doc, EntityGeometry.ToPt(e.Location));
                 if (frame != null) Run(doc, frame, "DRAWINGCLIPEDIT");
             }
@@ -143,7 +139,7 @@ namespace DrawingClip
                 _pressed = null;
                 if (doc == null || ClipRegistry.Get(doc) == null) return false;
                 bool idle = IsIdle(), located = TryLocate(doc, window, screen, out Pt p, out string detail);
-                if (idle && !ClipRegistry.Get(doc).Paused) _pressed = (located ? Hit(doc, p) : null) ?? Hovered(doc, screen);
+                if (idle) _pressed = (located ? Hit(doc, p) : null) ?? Hovered(doc, screen);
                 double distance = located ? ClipRegistry.Frames(doc).Min(f => f.Band.DistanceToEdge(p)) : -1;
                 _lastClick = $"frame={(_pressed != null ? "yes" : "no")} idle={idle} hover={_hover != null} located={located} distance={distance:0.###} view={RangeFrame.ViewHeight():0.###} {detail}";
                 return _pressed != null;

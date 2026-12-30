@@ -1,7 +1,9 @@
-1.10.2
-7cbdd132cffb02b71c75c8768b2b0f7cce1228f126e589d9b1ba7357f24aca0c
-- 「暫時顯示」期間以虛線標示剖面框的位置，不會忘記此處有剖面框
-- 剖面框的控制點改為 AutoCAD 原生掣點樣式
+1.11.0
+a5c8caca432491fbca67096b045af6aafd036bd48f8489446824cfeee2b39bb3
+- 剖面框旁新增眼睛圖示：暫時完整顯示這個框的物件，再點一次恢復裁剪
+- 暫時顯示期間，以虛線標示剖面框的位置
+- 控制點改為 AutoCAD 原生掣點樣式
 ---
-- While Show All is on, dashed lines mark where the section frames are
+- New eye icon on each section frame: show its objects in full for now, click again to crop
+- Dashed lines mark the frames that are showing everything
 - Frame handles look like AutoCAD's own grips

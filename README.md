@@ -27,6 +27,7 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 - 中央方塊或框內用來移動整個框。
 - 點邊外側的箭頭，將框翻到那一側，大小和物件不變。
 - 點左上角的十字箭頭，接著用 AutoCAD 的 `MOVE` 將所有物件 (包括隱藏的部分) 連同框一起移動。
+- 點右下角的眼睛，暫時完整顯示這個框的物件 (框變成虛線、眼睛閉上)；再點一次恢復裁剪。
 - 點紅色叉叉刪除這個剖面框。
 - 按 Enter 完成，按 Esc 取消。
 
@@ -38,7 +39,7 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 | 調整範圍 | `DRAWINGCLIPEDIT` | 調整或刪除剖面框；有多個時先點選一個。 |
 | 反轉 | `DRAWINGCLIPFLIP` | 點選一條框邊，將剖面框翻到該邊的另一側。 |
 | 加入物件 | `DRAWINGCLIPADD` | 有物件沒被裁掉時：選取它，加入剖面框。若它已在裁剪中，會列出圖元資訊和繪製狀態供除錯。 |
-| 暫時顯示 | `DRAWINGCLIPTOGGLE` | 暫時完整顯示所有物件，剖面框改為虛線；再按一次恢復裁剪。 |
+| 暫時顯示 | `DRAWINGCLIPTOGGLE` | 全部剖面框一起切換：暫時完整顯示所有物件，框改為虛線；再按一次恢復裁剪。 |
 |  | `DRAWINGCLIPMOVE` | 選取剖面框的所有物件並啟動 `MOVE`，和框上的十字箭頭相同。 |
 | 還原顯示 | `DRAWINGCLIPREMOVE` | 還原選定的剖面框。 |
 | 還原顯示 ▾ 全部還原 | `DRAWINGCLIPOFF` | 還原目前圖檔的所有剖面框。 |
@@ -183,7 +184,7 @@ An AutoCAD plug-in (2019 to 2027, any language) that temporarily shows only part
 
 **Create a frame**: click **New Frame**, select the plan objects and press Enter. Click where the cutting line should pass, move the mouse sideways (horizontal) or up/down (vertical) and click, then click the side to keep; the side with the red cross is hidden.
 
-**Change a frame**: with no command running, click its orange line. Squares resize it, arrows flip it, the four-way arrow moves it with all its objects, and the red X deletes it. Press Enter when done.
+**Change a frame**: with no command running, click its orange line. Squares resize it, arrows flip it, the four-way arrow moves it with all its objects, the eye shows its objects in full for now or crops them again, and the red X deletes it. Press Enter when done.
 
 | Button | Command | Purpose |
 |---|---|---|
