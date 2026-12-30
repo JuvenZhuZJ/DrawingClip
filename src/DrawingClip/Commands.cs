@@ -80,7 +80,7 @@ namespace DrawingClip
             {
                 if (added != null || suspended)
                 {
-                    ClipRegistry.Set(doc, added == null ? frames : frames.Append(added).ToArray());
+                    ClipRegistry.Set(doc, added == null ? frames : frames.Concat(new[] { added }).ToArray());
                     seconds = Regen(doc);
                 }
             }
