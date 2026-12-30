@@ -218,6 +218,18 @@ public class ClipTests
     }
 
     [Fact]
+    public void DashedOutlineFollowsTheFrame()
+    {
+        foreach (var b in new[] { Band, new ClipBand(new(0, 0), new(3, 4), 5000), new ClipBand(new(0, 0), new(1e6, 0), 1) })
+        {
+            var d = b.Dashes();
+            Assert.InRange(d.Count, 8, 120);
+            Assert.All(d, s => { Assert.True(s[0].DistanceXY(s[1]) > 0); Assert.True(b.DistanceToEdge(s[0]) < 1e-6); Assert.True(b.DistanceToEdge(s[1]) < 1e-6); });
+            Assert.All(b.Corners(), c => Assert.Contains(d, s => s[0].DistanceXY(c) < 1e-9 || s[1].DistanceXY(c) < 1e-9));
+        }
+    }
+
+    [Fact]
     public void ScreenToWorld()
     {
         Pt At(double x, double y, double twist = 0)

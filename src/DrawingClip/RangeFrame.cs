@@ -14,7 +14,7 @@ namespace DrawingClip
     /// <summary>畫面上的範圍框。使用暫時圖形：不入圖檔、不可選取、不會出圖。</summary>
     internal sealed class RangeFrame : IDisposable
     {
-        internal const short FrameColor = 30;
+        internal const short FrameColor = 30, PausedColor = 32;
         private readonly List<Polyline> _shapes = new List<Polyline>();
 
         public readonly ClipBand Band;
@@ -31,12 +31,14 @@ namespace DrawingClip
             }
         }
 
-        public RangeFrame(ClipBand band)
+        /// <param name="paused">暫時顯示期間：較暗的虛線框，提醒此處仍有剖面框。</param>
+        public RangeFrame(ClipBand band, bool paused = false)
         {
             Band = band;
             try
             {
-                Add(band.Corners(), FrameColor);
+                if (!paused) Add(band.Corners(), FrameColor);
+                else foreach (Pt[] dash in band.Dashes()) Add(dash, PausedColor);
             }
             catch (System.Exception) { Dispose(); } // 框只是輔助顯示，失敗不影響裁剪
         }
@@ -45,7 +47,7 @@ namespace DrawingClip
 
         private void Add(Pt[] points, short color)
         {
-            var shape = new Polyline(points.Length) { Closed = true, ColorIndex = color };
+            var shape = new Polyline(points.Length) { Closed = points.Length > 2, ColorIndex = color };
             for (int i = 0; i < points.Length; i++) shape.AddVertexAt(i, new Point2d(points[i].X, points[i].Y), 0, 0, 0);
             _shapes.Add(shape);
             // 空集合 = 所有視埠

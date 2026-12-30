@@ -38,7 +38,7 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 | 調整範圍 | `DRAWINGCLIPEDIT` | 調整或刪除剖面框；有多個時先點選一個。 |
 | 反轉 | `DRAWINGCLIPFLIP` | 點選一條框邊，將剖面框翻到該邊的另一側。 |
 | 加入物件 | `DRAWINGCLIPADD` | 有物件沒被裁掉時：選取它，加入剖面框。若它已在裁剪中，會列出圖元資訊和繪製狀態供除錯。 |
-| 暫時顯示 | `DRAWINGCLIPTOGGLE` | 暫時完整顯示所有物件，再按一次恢復裁剪。 |
+| 暫時顯示 | `DRAWINGCLIPTOGGLE` | 暫時完整顯示所有物件，剖面框改為虛線；再按一次恢復裁剪。 |
 |  | `DRAWINGCLIPMOVE` | 選取剖面框的所有物件並啟動 `MOVE`，和框上的十字箭頭相同。 |
 | 還原顯示 | `DRAWINGCLIPREMOVE` | 還原選定的剖面框。 |
 | 還原顯示 ▾ 全部還原 | `DRAWINGCLIPOFF` | 還原目前圖檔的所有剖面框。 |
@@ -191,7 +191,7 @@ An AutoCAD plug-in (2019 to 2027, any language) that temporarily shows only part
 | Adjust Range | `DRAWINGCLIPEDIT` | Resize or delete a frame. |
 | Flip | `DRAWINGCLIPFLIP` | Flip a frame across the edge you click. |
 | Add Objects | `DRAWINGCLIPADD` | Add objects that were missed. |
-| Show All | `DRAWINGCLIPTOGGLE` | Show everything for now; click again to resume cropping. |
+| Show All | `DRAWINGCLIPTOGGLE` | Show everything for now, with frames dashed; click again to resume cropping. |
 |  | `DRAWINGCLIPMOVE` | Move a frame with all its objects. |
 | Remove Frame | `DRAWINGCLIPREMOVE` | Remove one frame. |
 | Remove Frame ▾ Remove All Frames | `DRAWINGCLIPOFF` | Remove every frame. |

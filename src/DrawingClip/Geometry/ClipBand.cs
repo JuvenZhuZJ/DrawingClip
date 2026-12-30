@@ -210,6 +210,23 @@ namespace DrawingClip.Geometry
         /// <summary>線段在此範圍內的參數區間。</summary>
         public List<KeyValuePair<double, double>> Spans(Segment seg) => seg.IsArc ? ClipArc(seg) : ClipLine(seg);
 
+        /// <summary>將邊框切成虛線；虛線長度依框的大小而定，四個角都落在線段上。</summary>
+        public List<Pt[]> Dashes()
+        {
+            var dashes = new List<Pt[]>();
+            Pt[] c = Corners();
+            double step = Math.Max(_length, Width) / 24;
+            for (int i = 0; i < 4; i++)
+            {
+                Pt a = c[i], b = c[(i + 1) % 4];
+                int n = Math.Max(1, (int)Math.Round(a.DistanceXY(b) / step)); // n 個間隔、n + 1 段，首尾各半段
+                Pt P(double t) => new Pt(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
+                for (int k = 0; k <= n; k++)
+                    dashes.Add(new[] { P(Math.Max(0, (k - 0.3) / n)), P(Math.Min(1, (k + 0.3) / n)) });
+            }
+            return dashes;
+        }
+
         /// <summary>到範圍邊框的最短距離。</summary>
         public double DistanceToEdge(Pt p)
         {

@@ -69,8 +69,14 @@ namespace DrawingClip
             {
                 _moves++;
                 doc = e.Context.Document;
-                if (doc != null && ClipRegistry.Get(doc)?.Paused == false && IsIdle())
-                    hover = Hit(doc, EntityGeometry.ToPt(e.Context.RawPoint));
+                ClipSession session = doc == null ? null : ClipRegistry.Get(doc);
+                if (session != null && IsIdle()) hover = Hit(doc, EntityGeometry.ToPt(e.Context.RawPoint));
+                if (hover != null && session.Paused)
+                {
+                    // 只提示，不攔截點選，以免妨礙選取物件
+                    e.AppendToolTipText(Tr("此處有剖面框，目前暫時顯示完整圖形。按「暫時顯示」恢復裁剪。", "There is a section frame here, currently showing everything. Click Show All to resume cropping."));
+                    hover = null;
+                }
                 if (hover != null)
                 {
                     _hovers++;

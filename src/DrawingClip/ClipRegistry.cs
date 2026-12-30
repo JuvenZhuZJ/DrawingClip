@@ -33,7 +33,7 @@ namespace DrawingClip
         private const int MaxPlacements = 200000; // 避免極大量巢狀圖塊拖慢；超過的部分只少了切口端點
 
         public readonly IReadOnlyList<ClipFrame> Frames;
-        /// <summary>暫時完整顯示所有物件，也不顯示框；框本身保留。</summary>
+        /// <summary>暫時完整顯示所有物件；框改以虛線顯示。</summary>
         public readonly bool Paused;
         /// <summary>每個被裁剪物件的可見範圍。同一物件屬於多個剖面框時取聯集。</summary>
         public readonly Dictionary<ObjectId, ClipRegion> Regions = new Dictionary<ObjectId, ClipRegion>();
@@ -55,7 +55,11 @@ namespace DrawingClip
             Paused = paused;
             _blockExtents = previous?._blockExtents ?? new Dictionary<ObjectId, KeyValuePair<Matrix3d, Extents3d>>();
 
-            if (paused) return;
+            if (paused)
+            {
+                foreach (ClipFrame f in Frames) _outlines.Add(new RangeFrame(f.Band, paused: true));
+                return;
+            }
 
             var bands = new Dictionary<ObjectId, List<ClipBand>>();
             foreach (ClipFrame f in Frames)

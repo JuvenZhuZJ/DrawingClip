@@ -222,7 +222,7 @@ namespace DrawingClip
             FrameHistory.Record(doc);
             double seconds = Regen(doc);
             doc.Editor.WriteMessage(pause
-                ? Tr($"\n已暫時顯示完整圖形，剖面框仍保留 (更新畫面 {seconds:0.0} 秒)。再按一次「暫時顯示」恢復裁剪。", $"\nEverything is shown for now and the frames are kept (display updated in {seconds:0.0} s). Click Show All again to resume cropping.")
+                ? Tr($"\n已暫時顯示完整圖形，虛線為剖面框的位置 (更新畫面 {seconds:0.0} 秒)。再按一次「暫時顯示」恢復裁剪。", $"\nEverything is shown for now; dashed lines mark the section frames (display updated in {seconds:0.0} s). Click Show All again to resume cropping.")
                 : Tr($"\n已恢復裁剪 (更新畫面 {seconds:0.0} 秒)。", $"\nCropping resumed (display updated in {seconds:0.0} s)."));
         }
 

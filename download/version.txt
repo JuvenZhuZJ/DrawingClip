@@ -1,7 +1,7 @@
-1.10.1
-47e2260c12526dbf5bd09b1d683eae7174f538073f7945938d3ad17f73ec33ea
-- 剖面框的控制點改為 AutoCAD 原生掣點樣式，更小，並沿用您的掣點大小和顏色設定
-- 剖面框可用 AutoCAD 的復原與重做 (Ctrl+Z、Ctrl+Y)
+1.10.2
+7cbdd132cffb02b71c75c8768b2b0f7cce1228f126e589d9b1ba7357f24aca0c
+- 「暫時顯示」期間以虛線標示剖面框的位置，不會忘記此處有剖面框
+- 剖面框的控制點改為 AutoCAD 原生掣點樣式
 ---
-- Frame handles are smaller and look like AutoCAD's own grips, using your grip size and color settings
-- AutoCAD's undo and redo (Ctrl+Z, Ctrl+Y) work on section frames
+- While Show All is on, dashed lines mark where the section frames are
+- Frame handles look like AutoCAD's own grips
