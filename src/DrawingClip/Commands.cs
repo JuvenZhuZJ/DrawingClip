@@ -42,6 +42,8 @@ namespace DrawingClip
         private const CommandFlags Flags = CommandFlags.Modal;
         private const CommandFlags NoUndo = CommandFlags.Modal | CommandFlags.NoUndoMarker;
 
+        private static int _alreadyCropped;
+
         /// <summary>新增一個剖面框。</summary>
         [CommandMethod("DRAWINGCLIP", Flags)]
         public static void Clip()
@@ -68,8 +70,10 @@ namespace DrawingClip
             // 選到的物件若已被其他剖面框裁剪，先完整顯示，才看得到要框哪裡
             ClipSession session = ClipRegistry.Get(doc);
             bool suspended = session != null && ids.Any(session.Regions.ContainsKey);
+            _alreadyCropped = session == null ? 0 : ids.Count(session.Regions.ContainsKey);
             if (suspended)
             {
+                ed.WriteMessage(Tr($"\n選取的物件有 {_alreadyCropped} 個已在其他剖面框中，暫時完整顯示，橙色框會包括它們隱藏的部分。", $"\n{_alreadyCropped} of the selected objects are already in another section frame. They are shown in full for now, so the orange box includes their hidden parts."));
                 ClipRegistry.Set(doc, frames, new HashSet<ObjectId>(ids));
                 Regen(doc);
             }
@@ -278,7 +282,7 @@ namespace DrawingClip
             if (doc == null) return;
             ClipSession session = ClipRegistry.Get(doc);
             doc.Editor.WriteMessage($"\nDrawingClip {typeof(Commands).Assembly.GetName().Version}, AutoCAD {CadApp.Version}, frames={session?.Frames.Count ?? 0} paused={session?.Frames.Count(f => f.Paused)}"
-                + $" viewports={ActiveViewportCount(doc.Database)}\n  {FrameClick.Report()}\n  {FrameHistory.Report(doc)}");
+                + $" viewports={ActiveViewportCount(doc.Database)}\n  {FrameClick.Report()}\n  {FrameHistory.Report(doc)}\n  last box: cropped={_alreadyCropped} {_lastBox}");
         }
 
         private static bool CheckSpace(Document doc)
@@ -358,18 +362,23 @@ namespace DrawingClip
                 }
         }
 
+        private static string _lastBox = "-"; // 供 DRAWINGCLIPINFO 找出外框過大的原因
+
         private static List<Pt> ExtentsOf(IEnumerable<ObjectId> ids)
         {
             var points = new List<Pt>();
+            var sizes = new List<KeyValuePair<double, string>>();
             using (var tr = new OpenCloseTransaction())
             {
+                var visible = new VisibleExtents(tr);
                 foreach (ObjectId id in ids)
                 {
                     if (!(tr.GetObject(id, OpenMode.ForRead) is Entity entity) || entity is Xline || entity is Ray) continue;
+                    if (entity is DBText text && string.IsNullOrWhiteSpace(text.TextString)) continue;
                     try
                     {
-                        Extents3d e = entity.GeometricExtents;
-                        if (entity is BlockReference br) ClipSession.AddAttributes(br, ref e);
+                        Extents3d e = visible.Of(entity);
+                        sizes.Add(new KeyValuePair<double, string>(e.MinPoint.DistanceTo(e.MaxPoint), $"{id.ObjectClass.DxfName}{(entity is BlockReference b ? " " + b.Name : "")}, layer {entity.Layer}, ({e.MinPoint.X:0},{e.MinPoint.Y:0})-({e.MaxPoint.X:0},{e.MaxPoint.Y:0})"));
                         foreach (double x in new[] { e.MinPoint.X, e.MaxPoint.X })
                             foreach (double y in new[] { e.MinPoint.Y, e.MaxPoint.Y }) points.Add(new Pt(x, y));
                     }
@@ -377,6 +386,7 @@ namespace DrawingClip
                 }
                 tr.Commit();
             }
+            _lastBox = $"objects={sizes.Count}" + string.Concat(sizes.OrderByDescending(s => s.Key).Take(3).Select(s => "\n    " + s.Value));
             return points;
         }
 
