@@ -1,9 +1,9 @@
-1.12.4
-8c226d96ae411ccf100970398346655c1a0c874a21b8e73c877a0093bbbec82d
-- 新增剖面框時，橙色框只計算圖塊看得見的部分，不再包括凍結圖層、隱藏狀態或 XCLIP 以外的內容
-- 選到已在其他剖面框中的物件時會提示，因為橙色框會包括它們隱藏的部分
+1.12.5
+5a1324a0254b9e69a3efc19d7ecee2f27add7036f00d7b029455d806654fb915
+- 新增剖面框時，橙色框只包括看得見的部分：圖塊的隱藏內容、已被其他剖面框裁掉的部分都不計入
+- 選到已裁剪的物件時，新框在看得見的部分上再裁剪；刪除新框後恢復原本的裁剪
 - 滑鼠碰到剖面框的方塊時，十字游標會跳到方塊中心，必須點在上面才能拖動
 ---
-- The orange box of a new frame covers only the visible part of blocks, not frozen layers, hidden states or areas cut off by XCLIP
-- You are told when selected objects are already in another frame, because the orange box includes their hidden parts
+- The orange box of a new frame covers only what you can see, not hidden parts of blocks or parts cropped by another frame
+- If you select objects that are already cropped, the new frame crops the visible part further; deleting it brings back the earlier crop
 - The crosshair jumps to the center of a frame's square when the mouse touches it, and you have to click on it to drag

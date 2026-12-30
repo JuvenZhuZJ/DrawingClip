@@ -204,6 +204,25 @@ public class ClipTests
     }
 
     [Fact]
+    public void VisiblePartOfCroppedObjects()
+    {
+        var region = new ClipRegion(Band); // x 0..100、y -10..10
+        var line = region.VisiblePoints(Line(20, -500, 20, 500));
+        Near(20, -10, line[0]); Near(20, 10, line[line.Count - 1]);
+        Assert.Empty(region.VisiblePoints(Line(20, 30, 20, 500)));
+
+        void Box(Pt min, Pt max, double x0, double y0, double x1, double y1)
+        {
+            var p = region.VisiblePoints(min, max);
+            Near(x0, y0, new(p.Min(q => q.X), p.Min(q => q.Y))); Near(x1, y1, new(p.Max(q => q.X), p.Max(q => q.Y)));
+        }
+        Box(new(-900, -900), new(900, 900), 0, -10, 100, 10);  // 物件比框大
+        Box(new(40, -900), new(900, 5), 40, -10, 100, 5);
+        Box(new(10, -2), new(20, 3), 10, -2, 20, 3);           // 完全在框內
+        Assert.Empty(region.VisiblePoints(new Pt(10, 20), new Pt(20, 30)));
+    }
+
+    [Fact]
     public void DashedOutlineFollowsTheFrame()
     {
         foreach (var b in new[] { Band, new ClipBand(new(0, 0), new(3, 4), 5000), new ClipBand(new(0, 0), new(1e6, 0), 1) })

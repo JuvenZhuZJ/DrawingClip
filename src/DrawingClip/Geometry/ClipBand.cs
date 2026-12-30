@@ -28,7 +28,7 @@ namespace DrawingClip.Geometry
         }
 
         /// <summary>涵蓋所有點的矩形，長邊沿 (dx, dy) 方向，四周加上邊距以免貼邊的圖形被切掉。沒有點時傳回 null。</summary>
-        public static ClipBand Around(IReadOnlyList<Pt> points, double dx, double dy)
+        public static ClipBand Around(IReadOnlyList<Pt> points, double dx, double dy, double marginRatio = 0.02)
         {
             if (points.Count == 0) return null;
             var axis = new ClipBand(points[0], new Pt(points[0].X + dx, points[0].Y + dy), 1);
@@ -39,7 +39,7 @@ namespace DrawingClip.Geometry
                 u0 = Math.Min(u0, u); u1 = Math.Max(u1, u);
                 v0 = Math.Min(v0, v); v1 = Math.Max(v1, v);
             }
-            double size = Math.Max(u1 - u0, v1 - v0), margin = size > 0 ? size * 0.02 : 1;
+            double size = Math.Max(u1 - u0, v1 - v0), margin = size > 0 ? size * marginRatio : 1;
             double middle = (v0 + v1) / 2;
             return new ClipBand(axis.At(u0 - margin, middle), axis.At(u1 + margin, middle), v1 - v0 + 2 * margin);
         }

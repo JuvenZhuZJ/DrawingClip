@@ -67,22 +67,24 @@ namespace DrawingClip
                 return;
             }
 
-            // 選到的物件若已被其他剖面框裁剪，先完整顯示，才看得到要框哪裡
+            // 直接點選時，外框只算看得見的部分，完全隱藏的物件不算選到。
+            // 按 Enter 沿用上一個框的物件時，是要在同一平面圖切另一處，因此先完整顯示
             ClipSession session = ClipRegistry.Get(doc);
-            bool suspended = session != null && ids.Any(session.Regions.ContainsKey);
-            _alreadyCropped = session == null ? 0 : ids.Count(session.Regions.ContainsKey);
+            Dictionary<ObjectId, ClipRegion> regions = session?.Regions ?? new Dictionary<ObjectId, ClipRegion>();
+            _alreadyCropped = ids.Count(regions.ContainsKey);
+            bool reuse = selection.Status != PromptStatus.OK, suspended = reuse && _alreadyCropped > 0;
             if (suspended)
             {
-                ed.WriteMessage(Tr($"\n選取的物件有 {_alreadyCropped} 個已在其他剖面框中，暫時完整顯示，橙色框會包括它們隱藏的部分。", $"\n{_alreadyCropped} of the selected objects are already in another section frame. They are shown in full for now, so the orange box includes their hidden parts."));
                 ClipRegistry.Set(doc, frames, new HashSet<ObjectId>(ids));
                 Regen(doc);
             }
+            if (reuse) regions = new Dictionary<ObjectId, ClipRegion>();
             ClipFrame added = null;
             double seconds = 0;
             try
             {
-                ClipBand band = PromptCut(doc, ids);
-                if (band != null) added = new ClipFrame(band, ids);
+                ClipBand band = PromptCut(doc, ref ids, regions);
+                if (band != null) added = new ClipFrame(band, ids, false, ids.Where(regions.ContainsKey));
             }
             finally
             {
@@ -133,7 +135,7 @@ namespace DrawingClip
             {
                 bool changed = delete || toggle || (band != null && band != frame.Band);
                 if (delete) ClipRegistry.Set(doc, frames.Where(f => f != frame).ToArray());
-                else ClipRegistry.Set(doc, frames.Select(f => f == frame && changed ? new ClipFrame(band, frame.Ids, frame.Paused != toggle) : f).ToArray());
+                else ClipRegistry.Set(doc, frames.Select(f => f == frame && changed ? frame.With(band).With(frame.Paused != toggle) : f).ToArray());
                 if (changed) FrameHistory.Record(doc);
                 if (changed || suspended) seconds = Regen(doc);
             }
@@ -200,7 +202,7 @@ namespace DrawingClip
             foreach (ObjectId id in ids.Where(frame.Ids.Contains).Take(5)) ed.WriteMessage(Tr("\n[已在裁剪中] ", "\n[Already in frame] ") + Describe(id, session, frame.Band));
             if (added.Length == 0) return;
 
-            ClipRegistry.Set(doc, frames.Select(f => f == frame ? new ClipFrame(f.Band, f.Ids.Concat(added), f.Paused) : f).ToArray());
+            ClipRegistry.Set(doc, frames.Select(f => f == frame ? f.WithAdded(added) : f).ToArray());
             FrameHistory.Record(doc);
             double seconds = Regen(doc);
             ed.WriteMessage(Tr($"\n已加入 {added.Length} 個先前沒有選到的物件 (更新畫面 {seconds:0.0} 秒)。", $"\n{added.Length} objects added to the frame (display updated in {seconds:0.0} s)."));
@@ -333,12 +335,14 @@ namespace DrawingClip
         }
 
         /// <summary>以選取物件的外框為起點，定一條水平或垂直切線，再點選要保留的一側。取消時傳回 null。</summary>
-        private static ClipBand PromptCut(Document doc, IEnumerable<ObjectId> ids)
+        private static ClipBand PromptCut(Document doc, ref ObjectId[] ids, Dictionary<ObjectId, ClipRegion> regions)
         {
             Editor ed = doc.Editor;
             Matrix3d ucs = ed.CurrentUserCoordinateSystem;
             Vector3d axis = ucs.CoordinateSystem3d.Xaxis; // 切線沿目前 UCS 的水平、垂直方向
-            ClipBand box = ClipBand.Around(ExtentsOf(ids), axis.X, axis.Y);
+            List<Pt> points = ExtentsOf(ref ids, regions);
+            // 在已裁剪的圖形上再裁剪時幾乎不留邊距，以免露出先前隱藏的部分
+            ClipBand box = ClipBand.Around(points, axis.X, axis.Y, ids.Any(regions.ContainsKey) ? 0.0005 : 0.02);
             if (box == null)
             {
                 ed.WriteMessage(Tr("\n無法取得選取物件的範圍。", "\nCould not get the extents of the selected objects."));
@@ -364,29 +368,38 @@ namespace DrawingClip
 
         private static string _lastBox = "-"; // 供 DRAWINGCLIPINFO 找出外框過大的原因
 
-        private static List<Pt> ExtentsOf(IEnumerable<ObjectId> ids)
+        /// <param name="regions">目前正在裁剪物件的範圍。</param>
+        /// <param name="ids">傳回時已去掉完全隱藏的物件。</param>
+        private static List<Pt> ExtentsOf(ref ObjectId[] ids, Dictionary<ObjectId, ClipRegion> regions)
         {
             var points = new List<Pt>();
+            var kept = new List<ObjectId>();
             var sizes = new List<KeyValuePair<double, string>>();
             using (var tr = new OpenCloseTransaction())
             {
                 var visible = new VisibleExtents(tr);
                 foreach (ObjectId id in ids)
                 {
-                    if (!(tr.GetObject(id, OpenMode.ForRead) is Entity entity) || entity is Xline || entity is Ray) continue;
-                    if (entity is DBText text && string.IsNullOrWhiteSpace(text.TextString)) continue;
-                    try
+                    regions.TryGetValue(id, out ClipRegion region);
+                    if (tr.GetObject(id, OpenMode.ForRead) is Entity entity && !(entity is Xline || entity is Ray)
+                        && !(entity is DBText text && string.IsNullOrWhiteSpace(text.TextString)))
                     {
-                        Extents3d e = visible.Of(entity);
-                        sizes.Add(new KeyValuePair<double, string>(e.MinPoint.DistanceTo(e.MaxPoint), $"{id.ObjectClass.DxfName}{(entity is BlockReference b ? " " + b.Name : "")}, layer {entity.Layer}, ({e.MinPoint.X:0},{e.MinPoint.Y:0})-({e.MaxPoint.X:0},{e.MaxPoint.Y:0})"));
-                        foreach (double x in new[] { e.MinPoint.X, e.MaxPoint.X })
-                            foreach (double y in new[] { e.MinPoint.Y, e.MaxPoint.Y }) points.Add(new Pt(x, y));
+                        try
+                        {
+                            List<Pt> own = visible.PointsOf(entity, region);
+                            if (own.Count == 0) continue; // 完全隱藏
+                            points.AddRange(own);
+                            double x0 = own.Min(p => p.X), x1 = own.Max(p => p.X), y0 = own.Min(p => p.Y), y1 = own.Max(p => p.Y);
+                            sizes.Add(new KeyValuePair<double, string>(System.Math.Max(x1 - x0, y1 - y0), $"{id.ObjectClass.DxfName}{(entity is BlockReference b ? " " + b.Name : "")}, layer {entity.Layer}, ({x0:0},{y0:0})-({x1:0},{y1:0})"));
+                        }
+                        catch (System.Exception) { } // 空圖塊等沒有外框的物件
                     }
-                    catch (System.Exception) { } // 空圖塊等沒有外框的物件
+                    kept.Add(id);
                 }
                 tr.Commit();
             }
-            _lastBox = $"objects={sizes.Count}" + string.Concat(sizes.OrderByDescending(s => s.Key).Take(3).Select(s => "\n    " + s.Value));
+            _lastBox = $"objects={kept.Count}/{ids.Length}" + string.Concat(sizes.OrderByDescending(s => s.Key).Take(3).Select(s => "\n    " + s.Value));
+            ids = kept.ToArray();
             return points;
         }
 

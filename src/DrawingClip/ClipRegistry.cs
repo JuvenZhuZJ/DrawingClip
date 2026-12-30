@@ -22,11 +22,19 @@ namespace DrawingClip
         /// <summary>暫時完整顯示：框改以虛線標示，物件不裁剪。</summary>
         public readonly bool Paused;
 
-        public ClipFrame With(ClipBand band) => new ClipFrame(band, Ids, Paused);
-        public ClipFrame With(bool paused) => new ClipFrame(Band, Ids, paused);
+        /// <summary>
+        /// 建立此框時已被較早的框裁剪的物件：在可見部分上再裁剪，因此只套用此框，不與較早的框取聯集。
+        /// 刪除此框後，較早的框自然恢復作用。
+        /// </summary>
+        public readonly HashSet<ObjectId> Exclusive;
 
-        public ClipFrame(ClipBand band, IEnumerable<ObjectId> ids, bool paused = false)
+        public ClipFrame With(ClipBand band) => new ClipFrame(band, Ids, Paused, Exclusive);
+        public ClipFrame With(bool paused) => new ClipFrame(Band, Ids, paused, Exclusive);
+        public ClipFrame WithAdded(IEnumerable<ObjectId> ids) => new ClipFrame(Band, Ids.Concat(ids), Paused, Exclusive);
+
+        public ClipFrame(ClipBand band, IEnumerable<ObjectId> ids, bool paused = false, IEnumerable<ObjectId> exclusive = null)
         {
+            Exclusive = new HashSet<ObjectId>(exclusive ?? new ObjectId[0]);
             Band = band;
             Paused = paused;
             Ids = new HashSet<ObjectId>(ids);
@@ -71,6 +79,7 @@ namespace DrawingClip
                 foreach (ObjectId id in f.Ids)
                 {
                     if (full.Contains(id)) continue;
+                    if (f.Exclusive.Contains(id)) bands.Remove(id);
                     if (!bands.TryGetValue(id, out List<ClipBand> list)) bands[id] = list = new List<ClipBand>();
                     list.Add(f.Band);
                 }

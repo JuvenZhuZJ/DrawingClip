@@ -4,6 +4,7 @@ using System.Linq;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.DatabaseServices.Filters;
 using Autodesk.AutoCAD.Geometry;
+using DrawingClip.Geometry;
 
 namespace DrawingClip
 {
@@ -32,6 +33,15 @@ namespace DrawingClip
             catch (System.Exception) { box = full; } // 無法讀取內容時沿用完整外框
             ClipSession.AddAttributes(br, ref box);
             return box;
+        }
+
+        /// <summary>物件可見部分的外框點。region 為目前裁剪它的範圍 (沒有則為 null)；完全隱藏時沒有任何點。</summary>
+        public List<Pt> PointsOf(Entity entity, ClipRegion region)
+        {
+            if (region != null && EntityGeometry.TryRead(entity, out ClipPath path)) return region.VisiblePoints(path);
+            Extents3d box = Of(entity);
+            Pt min = EntityGeometry.ToPt(box.MinPoint), max = EntityGeometry.ToPt(box.MaxPoint);
+            return region != null ? region.VisiblePoints(min, max) : new List<Pt> { min, new Pt(max.X, min.Y), max, new Pt(min.X, max.Y) };
         }
 
         private Extents3d? OfBlock(ObjectId id, int depth)

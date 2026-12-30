@@ -59,6 +59,32 @@ namespace DrawingClip.Geometry
             return result;
         }
 
+        /// <summary>圖形可見部分的代表點，足以決定其外框；完全隱藏時沒有任何點。</summary>
+        public List<Pt> VisiblePoints(ClipPath path)
+        {
+            var points = new List<Pt>();
+            foreach (List<Piece> run in Clip(path).Runs)
+                foreach (Piece p in run)
+                {
+                    int n = p.Seg.IsArc ? 16 : 1;
+                    for (int i = 0; i <= n; i++) points.Add(p.Seg.PointAt(p.T0 + (p.T1 - p.T0) * i / n));
+                }
+            return points;
+        }
+
+        /// <summary>矩形 (物件的外框) 與可見範圍重疊部分的角點。</summary>
+        public List<Pt> VisiblePoints(Pt min, Pt max)
+        {
+            Pt[] c = { min, new Pt(max.X, min.Y), max, new Pt(min.X, max.Y) };
+            var path = new ClipPath { Closed = true };
+            for (int i = 0; i < 4; i++) path.Segments.Add(Segment.Line(c[i], c[(i + 1) % 4]));
+            List<Pt> points = VisiblePoints(path);
+            foreach (ClipBand b in Bands)
+                foreach (Pt p in b.Corners())
+                    if (p.X >= min.X && p.X <= max.X && p.Y >= min.Y && p.Y <= max.Y) points.Add(p);
+            return points;
+        }
+
         /// <summary>合併各框的可見參數範圍，重疊或相接的合成一段。</summary>
         private List<KeyValuePair<double, double>> Spans(Segment seg)
         {

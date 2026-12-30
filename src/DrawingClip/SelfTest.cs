@@ -122,6 +122,14 @@ namespace DrawingClip
                 Refresh();
                 Check(Tr("還原一個剖面框：只有該框的部分消失", "One frame removed: only its part disappears"), Picked(20, 40) == 0 && Picked(20, -5) == 1);
 
+                // 在已裁剪的圖形上再裁剪：只套用新框，刪除後恢復第一個框
+                ClipRegistry.Set(doc, new[] { first, new ClipFrame(new ClipBand(new Pt(0, 5), new Pt(160, 5), 10), plan, false, plan) });
+                Refresh();
+                Check(Tr("再次裁剪：只顯示新框內的部分", "Cropped again: only the new frame's part shows"), Picked(20, 7) == 1 && Picked(20, -5) == 0);
+                ClipRegistry.Set(doc, new[] { first });
+                Refresh();
+                Check(Tr("再次裁剪：刪除新框後恢復第一個框", "Cropped again: deleting the new frame brings back the first"), Picked(20, -5) == 1 && Picked(20, 40) == 0);
+
                 ClipRegistry.Set(doc, new[] { first.With(true) });
                 Refresh();
                 Check(Tr("暫時顯示：隱藏的部分重新出現", "Show All: hidden parts reappear"), Picked(20, 40) == 1);
