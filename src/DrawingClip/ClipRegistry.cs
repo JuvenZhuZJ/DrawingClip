@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using DrawingClip.Geometry;
 using CadApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
@@ -12,7 +14,51 @@ namespace DrawingClip
     {
         public readonly ClipBand Band;
         public readonly HashSet<ObjectId> Ids;
-        public ClipSession(ClipBand band, IEnumerable<ObjectId> ids) { Band = band; Ids = new HashSet<ObjectId>(ids); }
+        /// <summary>選取的圖塊內，各圖塊定義被放置的位置 (含巢狀)，用來辨識圖塊內的鎖點屬於哪個放置。</summary>
+        private readonly Dictionary<ObjectId, List<Matrix3d>> _placements = new Dictionary<ObjectId, List<Matrix3d>>();
+
+        private const int MaxPlacements = 200000; // 避免極大量巢狀圖塊拖慢指令；超過的部分只少了切口端點
+        private int _placementCount;
+
+        public ClipSession(Database db, ClipBand band, IEnumerable<ObjectId> ids)
+        {
+            Band = band;
+            Ids = new HashSet<ObjectId>(ids);
+            using (Transaction tr = db.TransactionManager.StartTransaction())
+            {
+                var nested = new Dictionary<ObjectId, List<KeyValuePair<ObjectId, Matrix3d>>>();
+                foreach (ObjectId id in Ids)
+                    if (tr.GetObject(id, OpenMode.ForRead) is BlockReference br)
+                        AddPlacement(tr, nested, br.BlockTableRecord, br.BlockTransform, 0);
+                tr.Commit();
+            }
+        }
+
+        private void AddPlacement(Transaction tr, Dictionary<ObjectId, List<KeyValuePair<ObjectId, Matrix3d>>> nested,
+            ObjectId block, Matrix3d transform, int depth)
+        {
+            if (block.IsNull || depth > 16 || _placementCount++ > MaxPlacements) return;
+            if (!_placements.TryGetValue(block, out List<Matrix3d> list)) _placements[block] = list = new List<Matrix3d>();
+            list.Add(transform);
+
+            if (!nested.TryGetValue(block, out var children))
+            {
+                nested[block] = children = new List<KeyValuePair<ObjectId, Matrix3d>>();
+                foreach (ObjectId id in (BlockTableRecord)tr.GetObject(block, OpenMode.ForRead))
+                    if (id.ObjectClass.DxfName == "INSERT" && tr.GetObject(id, OpenMode.ForRead) is BlockReference br)
+                        children.Add(new KeyValuePair<ObjectId, Matrix3d>(br.BlockTableRecord, br.BlockTransform));
+            }
+            foreach (var child in children) AddPlacement(tr, nested, child.Key, transform * child.Value, depth + 1);
+        }
+
+        public bool IsPlacedAt(ObjectId block, Matrix3d transform)
+        {
+            if (!_placements.TryGetValue(block, out List<Matrix3d> list)) return false;
+            var tolerance = new Tolerance(1e-6, 1e-4);
+            foreach (Matrix3d m in list)
+                if (m.IsEqualTo(transform, tolerance)) return true;
+            return false;
+        }
     }
 
     /// <summary>
@@ -32,15 +78,31 @@ namespace DrawingClip
         /// <summary>設定 (或以 null 清除) 指定圖檔的狀態。呼叫端負責重生畫面。</summary>
         public static void Set(Document doc, ClipSession session)
         {
-            if (session == null) Sessions.Remove(doc);
-            else Sessions[doc] = session;
+            if (Sessions.Remove(doc))
+            {
+                try { doc.Editor.PointFilter -= HiddenSnapFilter.OnPointFilter; }
+                catch (System.Exception) { } // 圖檔關閉中，編輯器可能已不存在
+            }
+            if (session != null)
+            {
+                Sessions[doc] = session;
+                doc.Editor.PointFilter += HiddenSnapFilter.OnPointFilter;
+            }
             Rebuild();
+        }
+
+        /// <summary>若 entity 是某個已裁剪圖塊的內容，傳回該圖檔的窄帶。</summary>
+        public static bool TryGetBlockBand(Entity entity, Matrix3d insertion, out ClipBand band)
+        {
+            foreach (ClipSession s in Sessions.Values)
+                if (s.IsPlacedAt(entity.OwnerId, insertion)) { band = s.Band; return true; }
+            band = null;
+            return false;
         }
 
         public static void Clear()
         {
-            Sessions.Clear();
-            Rebuild();
+            foreach (Document doc in new List<Document>(Sessions.Keys)) Set(doc, null);
         }
 
         private static void Rebuild()
@@ -50,32 +112,31 @@ namespace DrawingClip
                 foreach (ObjectId id in s.Ids) active[id] = s.Band;
             _active = active;
 
+            Unregister();
             if (Sessions.Count > 0) Register();
-            else Unregister();
         }
 
         private static void Register()
         {
-            if (_overrules != null) return;
             _overrules = new List<KeyValuePair<RXClass, Overrule>>();
             var draw = new ClipDrawOverrule();
             var snap = new ClipSnapOverrule();
+            // 顯示覆寫只註冊到選取物件實際的類別 (圖塊、文字、各種標註等)
+            var classes = new HashSet<RXClass>();
+            foreach (ObjectId id in _active.Keys) classes.Add(id.ObjectClass);
+            foreach (RXClass cls in classes) Add(cls, draw);
             foreach (var type in new[] { typeof(Line), typeof(Arc), typeof(Circle), typeof(Polyline) })
-            {
-                Add(type, draw);
-                Add(type, snap);
-            }
+                Add(RXObject.GetClass(type), snap);
             // 交點可能由「未選取」的另一個圖元計算，因此套用到所有圖元再過濾
-            Add(typeof(Entity), new ClipIntersectOverrule());
+            Add(RXObject.GetClass(typeof(Entity)), new ClipIntersectOverrule());
 
             // Overruling 是全程式共用開關；其他外掛可能也在用，解除時不關閉
             if (!Overrule.Overruling) Overrule.Overruling = true;
             CadApp.DocumentManager.DocumentToBeDestroyed += OnDocumentToBeDestroyed;
         }
 
-        private static void Add(System.Type type, Overrule overrule)
+        private static void Add(RXClass cls, Overrule overrule)
         {
-            RXClass cls = RXObject.GetClass(type);
             Overrule.AddOverrule(cls, overrule, true);
             _overrules.Add(new KeyValuePair<RXClass, Overrule>(cls, overrule));
         }

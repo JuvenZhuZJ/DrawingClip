@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.GraphicsInterface;
 using Autodesk.AutoCAD.Runtime;
@@ -25,8 +26,8 @@ namespace DrawingClip
             try
             {
                 var entity = (Entity)drawable;
-                if (!ClipRegistry.TryGetBand(entity, out ClipBand band) || !EntityGeometry.TryRead(entity, out ClipPath path))
-                    return base.WorldDraw(drawable, wd);
+                if (!ClipRegistry.TryGetBand(entity, out ClipBand band)) return base.WorldDraw(drawable, wd);
+                if (!EntityGeometry.TryRead(entity, out ClipPath path)) return DrawWithBoundary(entity, band, wd);
 
                 ClipResult clip = band.Clip(path);
                 if (clip.FullyVisible) return base.WorldDraw(drawable, wd);
@@ -49,6 +50,67 @@ namespace DrawingClip
             catch (System.Exception) { }
             finally { DisposeAll(fragments); }
             return true; // 已完成，不需要 ViewportDraw
+        }
+
+        /// <summary>圖塊、文字、標註等：交給 AutoCAD 以裁剪邊界切開，機制和 XCLIP 相同。</summary>
+        private bool DrawWithBoundary(Entity entity, ClipBand band, WorldDraw wd)
+        {
+            switch (Classify(entity, band))
+            {
+                case Overlap.Outside: return true; // 不畫，也不需要 ViewportDraw
+                case Overlap.Inside: return base.WorldDraw(entity, wd);
+            }
+            using (ClipBoundary boundary = CreateBoundary(band))
+            {
+                bool pushed = wd.Geometry.PushClipBoundary(boundary);
+                try { return base.WorldDraw(entity, wd); }
+                finally { if (pushed) wd.Geometry.PopClipBoundary(); }
+            }
+        }
+
+        public override void ViewportDraw(Drawable drawable, ViewportDraw vd)
+        {
+            if (!(drawable is Entity entity) || !ClipRegistry.TryGetBand(entity, out ClipBand band)
+                || Classify(entity, band) == Overlap.Inside)
+            {
+                base.ViewportDraw(drawable, vd);
+                return;
+            }
+            using (ClipBoundary boundary = CreateBoundary(band))
+            {
+                bool pushed = vd.Geometry.PushClipBoundary(boundary);
+                try { base.ViewportDraw(drawable, vd); }
+                finally { if (pushed) vd.Geometry.PopClipBoundary(); }
+            }
+        }
+
+        private static Overlap Classify(Entity entity, ClipBand band)
+        {
+            try
+            {
+                Extents3d box = entity.GeometricExtents;
+                return band.Classify(EntityGeometry.ToPt(box.MinPoint), EntityGeometry.ToPt(box.MaxPoint));
+            }
+            catch (System.Exception) { return Overlap.Crossing; } // 例如空圖塊沒有外框
+        }
+
+        private static ClipBoundary CreateBoundary(ClipBand band)
+        {
+            var points = new Point2dCollection();
+            foreach (Pt p in band.Corners()) points.Add(new Point2d(p.X, p.Y));
+            var boundary = new ClipBoundary
+            {
+                // 模型空間圖元以世界座標繪製，因此裁剪空間就是世界座標
+                NormalVector = Vector3d.ZAxis,
+                Point = Point3d.Origin,
+                TransformToClipSpace = Matrix3d.Identity,
+                TransformInverseBlockRefXForm = Matrix3d.Identity,
+                ClippingFront = false,
+                ClippingBack = false,
+                DrawBoundary = false,
+            };
+            boundary.SetAptPoints(points);
+            return boundary;
         }
 
         private static void DisposeAll(DBObjectCollection items)
@@ -76,7 +138,7 @@ namespace DrawingClip
         public override void GetObjectSnapPoints(Entity entity, ObjectSnapModes mode, IntPtr marker, Point3d pick, Point3d last,
             Matrix3d view, Point3dCollection points, IntegerCollection geometryIds, Matrix3d insertion)
         {
-            if (!TryFind(entity, mode, pick, last, points))
+            if (!TryFind(entity, mode, pick, last, points) && !TryFindInBlock(entity, insertion, mode, pick, last, points))
                 base.GetObjectSnapPoints(entity, mode, marker, pick, last, view, points, geometryIds, insertion);
         }
 
@@ -85,27 +147,47 @@ namespace DrawingClip
             try
             {
                 if (!ClipRegistry.TryGetBand(entity, out ClipBand band) || !EntityGeometry.TryRead(entity, out ClipPath path)) return false;
-                ClipResult clip = band.Clip(path);
-                if (clip.FullyVisible && mode != ObjectSnapModes.ModeCenter) return false;
-
-                SnapKind kind;
-                switch (mode)
-                {
-                    case ObjectSnapModes.ModeEnd: kind = SnapKind.End; break;
-                    case ObjectSnapModes.ModeMid: kind = SnapKind.Mid; break;
-                    case ObjectSnapModes.ModeCenter: kind = SnapKind.Center; break;
-                    case ObjectSnapModes.ModeQuad: kind = SnapKind.Quad; break;
-                    case ObjectSnapModes.ModePerpendicular: kind = SnapKind.Perpendicular; break;
-                    case ObjectSnapModes.ModeTangent: kind = SnapKind.Tangent; break;
-                    case ObjectSnapModes.ModeNear: kind = SnapKind.Near; break;
-                    default: return true; // 這幾類圖元沒有其他鎖點
-                }
-                Vector3d x = entity.Database.Ucsxdir;
-                foreach (Pt p in VisibleSnap.Find(band, clip, kind, EntityGeometry.ToPt(pick), EntityGeometry.ToPt(last), Math.Atan2(x.Y, x.X)))
-                    points.Add(EntityGeometry.ToPoint(p));
-                return true;
+                return Find(band, path, entity.Database, mode, pick, last, points);
             }
             catch (System.Exception) { return false; }
+        }
+
+        /// <summary>圖塊內的線段：以世界座標副本計算可見段，讓切口也能鎖端點。</summary>
+        private static bool TryFindInBlock(Entity entity, Matrix3d insertion, ObjectSnapModes mode, Point3d pick, Point3d last,
+            Point3dCollection points)
+        {
+            try
+            {
+                if (!ClipRegistry.TryGetBlockBand(entity, insertion, out ClipBand band)) return false;
+                // 不等比縮放的圓弧無法轉成圓弧，會擲出例外並退回原生鎖點 (仍由 HiddenSnapFilter 過濾)
+                using (Entity copy = entity.GetTransformedCopy(insertion))
+                    return EntityGeometry.TryRead(copy, out ClipPath path) && Find(band, path, entity.Database, mode, pick, last, points);
+            }
+            catch (System.Exception) { return false; }
+        }
+
+        private static bool Find(ClipBand band, ClipPath path, Database db, ObjectSnapModes mode, Point3d pick, Point3d last,
+            Point3dCollection points)
+        {
+            ClipResult clip = band.Clip(path);
+            if (clip.FullyVisible && mode != ObjectSnapModes.ModeCenter) return false;
+
+            SnapKind kind;
+            switch (mode)
+            {
+                case ObjectSnapModes.ModeEnd: kind = SnapKind.End; break;
+                case ObjectSnapModes.ModeMid: kind = SnapKind.Mid; break;
+                case ObjectSnapModes.ModeCenter: kind = SnapKind.Center; break;
+                case ObjectSnapModes.ModeQuad: kind = SnapKind.Quad; break;
+                case ObjectSnapModes.ModePerpendicular: kind = SnapKind.Perpendicular; break;
+                case ObjectSnapModes.ModeTangent: kind = SnapKind.Tangent; break;
+                case ObjectSnapModes.ModeNear: kind = SnapKind.Near; break;
+                default: return true; // 這幾類圖元沒有其他鎖點
+            }
+            Vector3d x = db.Ucsxdir;
+            foreach (Pt p in VisibleSnap.Find(band, clip, kind, EntityGeometry.ToPt(pick), EntityGeometry.ToPt(last), Math.Atan2(x.Y, x.X)))
+                points.Add(EntityGeometry.ToPoint(p));
+            return true;
         }
     }
 
@@ -178,6 +260,34 @@ namespace DrawingClip
                 return names.ToUpperInvariant().Split('\'').Any(EditCommands.Contains);
             }
             catch (System.Exception) { return false; }
+        }
+    }
+
+    /// <summary>
+    /// 最後一道檢查：任何來自裁剪物件、但落在窄帶外的鎖點 (圖塊內容、文字插入點、交點等) 一律退回游標位置。
+    /// </summary>
+    internal static class HiddenSnapFilter
+    {
+        public static void OnPointFilter(object sender, PointFilterEventArgs e)
+        {
+            try
+            {
+                InputPointContext c = e.Context;
+                if (!c.PointComputed || (c.History & PointHistoryBits.ObjectSnapped) == 0) return;
+                ClipSession session = ClipRegistry.Get(c.Document);
+                if (session == null || session.Band.Contains(EntityGeometry.ToPt(c.ObjectSnappedPoint))) return;
+                if (c.GetAlignmentPaths().Length > 0) return; // 延伸、平行追蹤是使用者刻意離開窄帶
+
+                foreach (FullSubentityPath path in c.GetKeyPointEntities())
+                {
+                    ObjectId[] ids = path.GetObjectIds();
+                    if (ids == null || !ids.Any(session.Ids.Contains)) continue;
+                    e.Result.NewPoint = c.RawPoint;
+                    e.Result.DisplayObjectSnapGlyph = false;
+                    return;
+                }
+            }
+            catch (System.Exception) { }
         }
     }
 }

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 namespace DrawingClip.Geometry
 {
+    internal enum Overlap { Outside, Crossing, Inside }
+
     /// <summary>以剖切線為中心的矩形窄帶 (世界座標 XY 平面)。</summary>
     internal sealed class ClipBand
     {
@@ -31,6 +33,29 @@ namespace DrawingClip.Geometry
         {
             double u = U(p), v = V(p);
             return u >= -Tol && u <= _length + Tol && Math.Abs(v) <= _half + Tol;
+        }
+
+        /// <summary>矩形四角 (依序)，供 AutoCAD 的裁剪邊界使用。</summary>
+        public Pt[] Corners()
+        {
+            Pt At(double u, double v) => new Pt(_ax + u * _ux - v * _uy, _ay + u * _uy + v * _ux);
+            return new[] { At(0, -_half), At(_length, -_half), At(_length, _half), At(0, _half) };
+        }
+
+        /// <summary>判斷世界座標外框與窄帶的關係；無法確定時傳回 Crossing。</summary>
+        public Overlap Classify(Pt min, Pt max)
+        {
+            var box = new[] { min, new Pt(max.X, min.Y), max, new Pt(min.X, max.Y) };
+            if (Array.TrueForAll(box, Contains)) return Overlap.Inside;
+
+            // 分離軸：任一軸向上完全不重疊就在外面
+            bool Apart(Func<Pt, double> axis, double lo, double hi) =>
+                Array.TrueForAll(box, p => axis(p) < lo) || Array.TrueForAll(box, p => axis(p) > hi);
+            Pt[] c = Corners();
+            bool outside = Apart(U, 0, _length) || Apart(V, -_half, _half)
+                || Array.TrueForAll(c, p => p.X < min.X) || Array.TrueForAll(c, p => p.X > max.X)
+                || Array.TrueForAll(c, p => p.Y < min.Y) || Array.TrueForAll(c, p => p.Y > max.Y);
+            return outside ? Overlap.Outside : Overlap.Crossing;
         }
 
         /// <summary>p 位於 path 上、但在窄帶外，也就是屬於被隱藏的部分。</summary>

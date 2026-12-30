@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
@@ -72,7 +70,7 @@ namespace DrawingClip
                 }
             }
             ed.WriteMessage(next != null
-                ? $"\n已裁剪顯示 {next.Ids.Count} 個物件。執行 DRAWINGCLIPOFF 還原完整顯示。"
+                ? $"\n已裁剪顯示 {next.Ids.Count} 個物件，窄帶寬度 {next.Band.Width:0.###}。執行 DRAWINGCLIPOFF 還原完整顯示。"
                 : "\n已取消，顯示狀態未變更。");
         }
 
@@ -97,13 +95,7 @@ namespace DrawingClip
             PromptSelectionResult selection = ed.GetSelection(new PromptSelectionOptions { MessageForAdding = "\n選取要裁剪顯示的平面圖物件" });
             if (selection.Status != PromptStatus.OK) return null;
 
-            List<ObjectId> ids = Supported(doc, selection.Value.GetObjectIds(), out string skipped);
-            if (skipped != null) ed.WriteMessage($"\n下列物件不支援裁剪，將照常完整顯示：{skipped}");
-            if (ids.Count == 0)
-            {
-                ed.WriteMessage("\n選取範圍內沒有可裁剪的物件 (支援直線、圓弧、圓、輕量聚合線)。");
-                return null;
-            }
+            ObjectId[] ids = selection.Value.GetObjectIds();
 
             PromptPointResult first = ed.GetPoint("\n指定剖切線第一點: ");
             if (first.Status != PromptStatus.OK) return null;
@@ -126,31 +118,7 @@ namespace DrawingClip
                 widthOptions.UseDefaultValue = true;
             }
             PromptDoubleResult width = ed.GetDistance(widthOptions);
-            return width.Status == PromptStatus.OK ? new ClipSession(new ClipBand(a, b, width.Value), ids) : null;
-        }
-
-        private static List<ObjectId> Supported(Document doc, ObjectId[] selected, out string skipped)
-        {
-            var ids = new List<ObjectId>();
-            var other = new SortedDictionary<string, int>();
-            using (Transaction tr = doc.Database.TransactionManager.StartTransaction())
-            {
-                foreach (ObjectId id in selected)
-                {
-                    if (tr.GetObject(id, OpenMode.ForRead) is Entity e && EntityGeometry.TryRead(e, out _))
-                    {
-                        ids.Add(id);
-                        continue;
-                    }
-                    string name = id.ObjectClass.DxfName;
-                    if (name == "ARC" || name == "CIRCLE" || name == "LWPOLYLINE") name += " (不平行世界 XY 平面)";
-                    other.TryGetValue(name, out int n);
-                    other[name] = n + 1;
-                }
-                tr.Commit();
-            }
-            skipped = other.Count == 0 ? null : string.Join("、", other.Select(p => $"{p.Key} × {p.Value}"));
-            return ids;
+            return width.Status == PromptStatus.OK ? new ClipSession(doc.Database, new ClipBand(a, b, width.Value), ids) : null;
         }
 
         /// <summary>重生畫面。不把圖元開啟為寫入，因此不影響 DBMOD 與復原紀錄。</summary>

@@ -107,6 +107,20 @@ public class ClipTests
         Assert.Equal(new[] { 3, 0, 1 }, run.Select(p => p.Index));
     }
 
+    [Fact]
+    public void BoxClassification()
+    {
+        var d = new ClipBand(new Pt(0, 0), new Pt(100, 100), 10); // 45 度斜帶
+        Assert.Equal(Overlap.Inside, d.Classify(new(49, 49), new(51, 51)));
+        Assert.Equal(Overlap.Crossing, d.Classify(new(40, 40), new(60, 60)));
+        Assert.Equal(Overlap.Crossing, d.Classify(new(-500, -500), new(500, 500)));
+        Assert.Equal(Overlap.Outside, d.Classify(new(60, 10), new(80, 30))); // 在外框內但離開斜帶
+        Assert.Equal(Overlap.Outside, d.Classify(new(105, 105), new(120, 120)));
+        foreach (var c in d.Corners()) Assert.True(d.Contains(c));
+        Assert.Equal(10, d.Corners()[0].DistanceXY(d.Corners()[3]), 6);
+        Assert.Equal(100 * Math.Sqrt(2), d.Corners()[0].DistanceXY(d.Corners()[1]), 6);
+    }
+
     static List<Pt> Snap(ClipPath path, SnapKind k, Pt pick, Pt last = default) => VisibleSnap.Find(Band, Band.Clip(path), k, pick, last, 0);
 
     [Fact]
