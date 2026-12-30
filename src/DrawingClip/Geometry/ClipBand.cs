@@ -27,6 +27,44 @@ namespace DrawingClip.Geometry
             Tol = 1e-7 + 1e-11 * max;
         }
 
+        /// <summary>涵蓋所有點的矩形，長邊沿 (dx, dy) 方向，四周加上邊距以免貼邊的圖形被切掉。沒有點時傳回 null。</summary>
+        public static ClipBand Around(IReadOnlyList<Pt> points, double dx, double dy)
+        {
+            if (points.Count == 0) return null;
+            var axis = new ClipBand(points[0], new Pt(points[0].X + dx, points[0].Y + dy), 1);
+            double u0 = double.MaxValue, u1 = double.MinValue, v0 = double.MaxValue, v1 = double.MinValue;
+            foreach (Pt p in points)
+            {
+                double u = axis.U(p), v = axis.V(p);
+                u0 = Math.Min(u0, u); u1 = Math.Max(u1, u);
+                v0 = Math.Min(v0, v); v1 = Math.Max(v1, v);
+            }
+            double size = Math.Max(u1 - u0, v1 - v0), margin = size > 0 ? size * 0.02 : 1;
+            double middle = (v0 + v1) / 2;
+            return new ClipBand(axis.At(u0 - margin, middle), axis.At(u1 + margin, middle), v1 - v0 + 2 * margin);
+        }
+
+        /// <summary>由 from 移向 to 時，切線應沿框的長度方向 (true) 或寬度方向。</summary>
+        public bool IsAlongLength(Pt from, Pt to) => Math.Abs(U(to) - U(from)) >= Math.Abs(V(to) - V(from));
+
+        /// <summary>通過 p、橫跨整個框的切線；p 不在框內時傳回 null。</summary>
+        public Pt[] CutLine(Pt p, bool alongLength)
+        {
+            double u = U(p), v = V(p);
+            if (alongLength) return Math.Abs(v) < _half - Tol ? new[] { At(0, v), At(_length, v) } : null;
+            return u > Tol && u < _length - Tol ? new[] { At(u, -_half), At(u, _half) } : null;
+        }
+
+        /// <summary>以通過 p 的切線切開，保留 side 所在的一側。</summary>
+        public ClipBand Cut(Pt p, bool alongLength, Pt side)
+        {
+            if (CutLine(p, alongLength) == null) return null;
+            double u0 = 0, u1 = _length, v0 = -_half, v1 = _half;
+            if (alongLength) { if (V(side) >= V(p)) v0 = V(p); else v1 = V(p); }
+            else { if (U(side) >= U(p)) u0 = U(p); else u1 = U(p); }
+            return new ClipBand(At(u0, (v0 + v1) / 2), At(u1, (v0 + v1) / 2), v1 - v0);
+        }
+
         private double U(Pt p) => (p.X - _ax) * _ux + (p.Y - _ay) * _uy;
         private double V(Pt p) => (p.Y - _ay) * _ux - (p.X - _ax) * _uy;
 

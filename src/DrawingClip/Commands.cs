@@ -72,8 +72,7 @@ namespace DrawingClip
             double seconds = 0;
             try
             {
-                ClipBand band = PromptRange(ed, last);
-                if (band != null) band = Adjust(ed, band, false, null, out _);
+                ClipBand band = PromptCut(doc, ids);
                 if (band != null) added = new ClipFrame(band, ids);
             }
             finally
@@ -108,7 +107,7 @@ namespace DrawingClip
             ClipRegistry.Set(doc, frames, null, frame);
             try
             {
-                band = Adjust(ed, frame.Band, true, () =>
+                band = Adjust(ed, frame.Band, () =>
                 {
                     if (suspended) return;
                     suspended = true;
@@ -248,40 +247,66 @@ namespace DrawingClip
             catch (System.Exception ex) { return id.ObjectClass.DxfName + "，讀取失敗：" + ex.Message; }
         }
 
-        /// <summary>預設以兩個角點框選範圍；選項 L 改用剖切線加總寬度。取消時傳回 null。</summary>
-        private static ClipBand PromptRange(Editor ed, ClipFrame previous)
+        /// <summary>以選取物件的外框為起點，定一條水平或垂直切線，再點選要保留的一側。取消時傳回 null。</summary>
+        private static ClipBand PromptCut(Document doc, IEnumerable<ObjectId> ids)
         {
-            var firstOptions = new PromptPointOptions("\n框選要顯示的範圍，指定第一個角點");
-            firstOptions.Keywords.Add("Line", "L", "剖切線(L)");
-            PromptPointResult first = ed.GetPoint(firstOptions);
-            if (first.Status == PromptStatus.Keyword) return PromptSectionLine(ed, previous);
-            if (first.Status != PromptStatus.OK) return null;
-
+            Editor ed = doc.Editor;
             Matrix3d ucs = ed.CurrentUserCoordinateSystem;
-            while (true)
+            Vector3d axis = ucs.CoordinateSystem3d.Xaxis; // 切線沿目前 UCS 的水平、垂直方向
+            ClipBand box = ClipBand.Around(ExtentsOf(ids), axis.X, axis.Y);
+            if (box == null)
             {
-                PromptPointResult corner = ed.GetCorner("\n指定對角點: ", first.Value);
-                if (corner.Status != PromptStatus.OK) return null;
-
-                // 矩形等同以水平中線為剖切線、高度為總寬度的窄帶 (沿目前 UCS 方向)
-                Point3d p = first.Value, q = corner.Value;
-                double width = System.Math.Abs(q.X - p.X), height = System.Math.Abs(q.Y - p.Y), middle = (p.Y + q.Y) / 2;
-                if (width > 1e-6 && height > 1e-6)
-                    return new ClipBand(
-                        EntityGeometry.ToPt(new Point3d(p.X, middle, p.Z).TransformBy(ucs)),
-                        EntityGeometry.ToPt(new Point3d(q.X, middle, p.Z).TransformBy(ucs)), height);
-                ed.WriteMessage("\n範圍的長和寬都必須大於零，請重新指定。");
+                ed.WriteMessage("\n無法取得選取物件的範圍。");
+                return null;
             }
+            using (new RangeFrame(box))
+                while (true)
+                {
+                    PromptPointResult first = ed.GetPoint("\n點選切線要通過的位置 (橙色框為選取物件的範圍): ");
+                    if (first.Status != PromptStatus.OK) return null;
+                    Pt p = EntityGeometry.ToPt(first.Value.TransformBy(ucs));
+                    var line = new CutJig(ed, box, p);
+                    if (line.Run() != PromptStatus.OK) return null;
+                    if (box.CutLine(p, line.AlongLength) == null)
+                    {
+                        ed.WriteMessage("\n這條切線沒有通過橙色框內部，請重新指定。");
+                        continue;
+                    }
+                    var side = new CutJig(ed, box, p, line.AlongLength);
+                    return side.Run() == PromptStatus.OK ? box.Cut(p, line.AlongLength, side.Cursor) : null;
+                }
+        }
+
+        private static List<Pt> ExtentsOf(IEnumerable<ObjectId> ids)
+        {
+            var points = new List<Pt>();
+            using (var tr = new OpenCloseTransaction())
+            {
+                foreach (ObjectId id in ids)
+                {
+                    if (!(tr.GetObject(id, OpenMode.ForRead) is Entity entity) || entity is Xline || entity is Ray) continue;
+                    try
+                    {
+                        Extents3d e = entity.GeometricExtents;
+                        if (entity is BlockReference br) ClipSession.AddAttributes(br, ref e);
+                        foreach (double x in new[] { e.MinPoint.X, e.MaxPoint.X })
+                            foreach (double y in new[] { e.MinPoint.Y, e.MaxPoint.Y }) points.Add(new Pt(x, y));
+                    }
+                    catch (System.Exception) { } // 空圖塊等沒有外框的物件
+                }
+                tr.Commit();
+            }
+            return points;
         }
 
         /// <summary>顯示可拖動的框，直到按 Enter 確認。按 Esc 或刪除時傳回 null。</summary>
         /// <param name="beforeDrag">每次開始拖動前呼叫。</param>
-        private static ClipBand Adjust(Editor ed, ClipBand band, bool canDelete, System.Action beforeDrag, out bool delete)
+        private static ClipBand Adjust(Editor ed, ClipBand band, System.Action beforeDrag, out bool delete)
         {
             delete = false;
             while (true)
             {
-                var pick = new RangeJig(ed, band, canDelete);
+                var pick = new RangeJig(ed, band);
                 PromptStatus status = pick.Run();
                 if (pick.Finished) return band;
                 if (status != PromptStatus.OK || pick.Handle < 0) return null;
@@ -298,7 +323,7 @@ namespace DrawingClip
                     continue;
                 }
                 GetCursorPos(out ScreenPoint down);
-                beforeDrag?.Invoke();
+                beforeDrag();
                 var drag = new RangeJig(ed, band, pick.Handle, pick.Cursor, releaseDrops: true);
                 status = drag.Run();
                 GetCursorPos(out ScreenPoint up);
@@ -316,32 +341,6 @@ namespace DrawingClip
 
         [DllImport("user32.dll")]
         internal static extern bool GetCursorPos(out ScreenPoint point);
-
-        private static ClipBand PromptSectionLine(Editor ed, ClipFrame previous)
-        {
-            PromptPointResult first = ed.GetPoint("\n指定剖切線第一點: ");
-            if (first.Status != PromptStatus.OK) return null;
-
-            Matrix3d ucs = ed.CurrentUserCoordinateSystem;
-            Pt a = EntityGeometry.ToPt(first.Value.TransformBy(ucs)), b;
-            while (true)
-            {
-                PromptPointResult second = ed.GetPoint(new PromptPointOptions("\n指定剖切線第二點: ") { UseBasePoint = true, BasePoint = first.Value });
-                if (second.Status != PromptStatus.OK) return null;
-                b = EntityGeometry.ToPt(second.Value.TransformBy(ucs));
-                if (a.DistanceXY(b) > 1e-6) break;
-                ed.WriteMessage("\n兩端點不可重合，請重新指定。");
-            }
-
-            var widthOptions = new PromptDistanceOptions("\n輸入剖面框總寬度") { AllowNegative = false, AllowZero = false, AllowNone = false };
-            if (previous != null)
-            {
-                widthOptions.DefaultValue = previous.Band.Width;
-                widthOptions.UseDefaultValue = true;
-            }
-            PromptDoubleResult width = ed.GetDistance(widthOptions);
-            return width.Status == PromptStatus.OK ? new ClipBand(a, b, width.Value) : null;
-        }
 
         /// <summary>重生畫面。不把圖元開啟為寫入，因此不影響 DBMOD 與復原紀錄。</summary>
         /// <returns>花費秒數。</returns>

@@ -177,6 +177,24 @@ public class ClipTests
     }
 
     [Fact]
+    public void CuttingABoundingBox()
+    {
+        var box = ClipBand.Around(new Pt[] { new(0, 0), new(100, 50), new(30, 20) }, 1, 0);
+        Box(box, -2, -2, 102, 52);
+        Assert.True(box.IsAlongLength(new(10, 10), new(20, 12))); Assert.False(box.IsAlongLength(new(10, 10), new(12, 0)));
+        Box(box.Cut(new(40, 10), true, new(0, 45)), -2, 10, 102, 52); Box(box.Cut(new(40, 10), true, new(0, 5)), -2, -2, 102, 10);
+        Box(box.Cut(new(40, 10), false, new(90, 5)), 40, -2, 102, 52); Box(box.Cut(new(40, 52), false, new(0, 5)), -2, -2, 40, 52);
+        Assert.Null(box.Cut(new(40, 60), true, new(0, 0))); Assert.Null(box.CutLine(new(-5, 10), false));
+        Assert.Null(ClipBand.Around(new Pt[0], 1, 0));
+        Assert.True(ClipBand.Around(new Pt[] { new(5, 5) }, 1, 0).Contains(new(5, 5)));
+
+        // UCS 旋轉 45 度：框與切線跟著轉
+        var tilted = ClipBand.Around(new Pt[] { new(0, 0), new(100, 100) }, 1, 1);
+        var half = tilted.Cut(new(50, 50), false, new(100, 100));
+        Assert.True(half.Contains(new(100, 100))); Assert.False(half.Contains(new(49, 49))); Assert.True(half.Contains(new(51, 51)));
+    }
+
+    [Fact]
     public void ScreenToWorld()
     {
         Pt At(double x, double y, double twist = 0)

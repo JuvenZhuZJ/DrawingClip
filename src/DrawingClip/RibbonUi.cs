@@ -85,7 +85,7 @@ namespace DrawingClip
         private static RibbonTab CreateTab()
         {
             var source = new RibbonPanelSource { Title = "剖面框" };
-            source.Items.Add(Setup(new RibbonButton(), "新增\n剖面框", "DRAWINGCLIP", "clip", "選取平面圖物件，再框選要顯示的範圍；框外的部分暫時隱藏。一張圖可以有多個剖面框。"));
+            source.Items.Add(Setup(new RibbonButton(), "新增\n剖面框", "DRAWINGCLIP", "clip", "選取平面圖物件，點一下定出水平或垂直切線，再點選要保留的一側；另一側暫時隱藏。一張圖可以有多個剖面框。"));
             source.Items.Add(Setup(new RibbonButton(), "調整\n範圍", "DRAWINGCLIPEDIT", "edit", "拖動剖面框調整範圍，或按紅色叉叉刪除。也可以直接點圖面上的框線。"));
             source.Items.Add(Setup(new RibbonButton(), "反轉", "DRAWINGCLIPFLIP", "flip", "將剖面框沿點選的邊翻到另一側，裁剪的物件不變。"));
             source.Items.Add(Setup(new RibbonButton(), "加入\n物件", "DRAWINGCLIPADD", "add", "有線條沒被裁掉時使用：選取它，加入剖面框。"));

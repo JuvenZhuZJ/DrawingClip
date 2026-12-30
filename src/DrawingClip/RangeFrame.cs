@@ -59,7 +59,7 @@ namespace DrawingClip
         private const short HandleColor = 150, HotColor = 1;
         private readonly Editor _ed;
         private readonly ClipBand _start;
-        private readonly bool _dragging, _releaseDrops, _canDelete;
+        private readonly bool _dragging, _releaseDrops;
         /// <summary>框右上角外側的紅色叉叉。</summary>
         public const int DeleteHandle = 9;
         /// <summary>FlipHandle + 0..3：各邊外側的綠色箭頭，翻到該側。</summary>
@@ -75,9 +75,8 @@ namespace DrawingClip
         public Pt Cursor => EntityGeometry.ToPt(_cursor);
 
         /// <summary>選控制點。</summary>
-        public RangeJig(Editor ed, ClipBand band, bool canDelete)
+        public RangeJig(Editor ed, ClipBand band)
         {
-            _canDelete = canDelete;
             _ed = ed;
             Result = _start = band;
             Handle = -1;
@@ -85,7 +84,7 @@ namespace DrawingClip
 
         /// <summary>拖動已選的控制點。</summary>
         /// <param name="releaseDrops">放開滑鼠鍵也算放下 (按住拖動)。</param>
-        public RangeJig(Editor ed, ClipBand band, int handle, Pt from, bool releaseDrops) : this(ed, band, false)
+        public RangeJig(Editor ed, ClipBand band, int handle, Pt from, bool releaseDrops) : this(ed, band)
         {
             _dragging = true;
             _releaseDrops = releaseDrops;
@@ -136,11 +135,8 @@ namespace DrawingClip
                 magnet = FlipPoint(i);
                 if (p.DistanceXY(magnet) <= RangeFrame.ViewHeight() * 0.02) return FlipHandle + i;
             }
-            if (_canDelete)
-            {
-                magnet = DeletePoint();
-                if (p.DistanceXY(magnet) <= RangeFrame.ViewHeight() * 0.022) return DeleteHandle;
-            }
+            magnet = DeletePoint();
+            if (p.DistanceXY(magnet) <= RangeFrame.ViewHeight() * 0.022) return DeleteHandle;
             return _start.Grab(p, Radius, out magnet);
         }
 
@@ -159,9 +155,7 @@ namespace DrawingClip
         {
             var options = new JigPromptPointOptions(_dragging
                 ? "\n移到新位置 (可使用目前開啟的物件鎖點)，點一下放下: "
-                : (_canDelete
-                    ? "\n點藍色方塊調整、框內移動、綠色箭頭翻到另一側、紅色叉叉刪除，按 Enter 完成: "
-                    : "\n靠近藍色方塊，變紅後點一下選取 (框內可移動整個框，綠色箭頭翻到另一側)，按 Enter 完成: "))
+                : "\n點藍色方塊調整、框內移動、綠色箭頭翻到另一側、紅色叉叉刪除，按 Enter 完成: ")
             {
                 UserInputControls = UserInputControls.Accept3dCoordinates
                     | (_dragging ? 0 : UserInputControls.NullResponseAccepted)
@@ -204,7 +198,7 @@ namespace DrawingClip
             else if (Handle >= 0 && Handle < DeleteHandle) Square(draw, Result.HandlePoint(Handle), size * 1.6, HotColor);
             if (!_dragging)
                 for (int i = 0; i < 4; i++) DrawFlip(draw, i, size * (Handle == FlipHandle + i ? 2.4 : 1.6));
-            if (_canDelete) DrawDelete(draw, DeletePoint(), size * (Handle == DeleteHandle ? 2.2 : 1.6));
+            if (!_dragging) DrawDelete(draw, DeletePoint(), size * (Handle == DeleteHandle ? 2.2 : 1.6));
             return true;
         }
 
@@ -240,5 +234,75 @@ namespace DrawingClip
             }
             draw.SubEntityTraits.FillType = FillType.FillNever;
         }
+    }
+
+    /// <summary>
+    /// 新增剖面框的兩個步驟：先由游標方向決定切線水平或垂直，再由游標位置決定保留哪一側。
+    /// </summary>
+    internal sealed class CutJig : DrawJig
+    {
+        private readonly Editor _ed;
+        private readonly ClipBand _box;
+        private readonly Pt _through;
+        private readonly bool _choosingSide;
+        private Point3d _cursor;
+
+        public bool AlongLength { get; private set; }
+        public Pt Cursor => EntityGeometry.ToPt(_cursor);
+
+        /// <summary>決定切線方向。</summary>
+        public CutJig(Editor ed, ClipBand box, Pt through)
+        {
+            _ed = ed;
+            _box = box;
+            _through = through;
+            _cursor = EntityGeometry.ToPoint(through);
+            AlongLength = true;
+        }
+
+        /// <summary>決定保留哪一側。</summary>
+        public CutJig(Editor ed, ClipBand box, Pt through, bool alongLength) : this(ed, box, through)
+        {
+            _choosingSide = true;
+            AlongLength = alongLength;
+        }
+
+        public PromptStatus Run() => _ed.Drag(this).Status;
+
+        protected override SamplerStatus Sampler(JigPrompts prompts)
+        {
+            var options = new JigPromptPointOptions(_choosingSide
+                ? "\n點選要保留的一側: "
+                : "\n移動滑鼠決定切線方向 (左右移動為水平，上下移動為垂直)，點一下確定: ")
+            {
+                UserInputControls = UserInputControls.Accept3dCoordinates,
+            };
+            PromptPointResult r = prompts.AcquirePoint(options);
+            if (r.Status != PromptStatus.OK) return SamplerStatus.Cancel;
+            if (r.Value.IsEqualTo(_cursor)) return SamplerStatus.NoChange;
+            _cursor = r.Value;
+            if (!_choosingSide) AlongLength = _box.IsAlongLength(_through, Cursor);
+            return SamplerStatus.OK;
+        }
+
+        protected override bool WorldDraw(WorldDraw draw)
+        {
+            Pt[] line = _box.CutLine(_through, AlongLength);
+            if (line == null) return true;
+            if (_choosingSide)
+            {
+                draw.SubEntityTraits.Color = 3; // 綠色框 = 會保留的一側
+                Pt[] c = _box.Cut(_through, AlongLength, Cursor).Corners();
+                for (int i = 0; i < 4; i++) Line(draw, c[i], c[(i + 1) % 4]);
+                Line(draw, c[0], c[2]);
+                Line(draw, c[1], c[3]);
+            }
+            draw.SubEntityTraits.Color = 1;
+            Line(draw, line[0], line[1]);
+            return true;
+        }
+
+        private static void Line(WorldDraw draw, Pt a, Pt b) =>
+            draw.Geometry.WorldLine(EntityGeometry.ToPoint(a), EntityGeometry.ToPoint(b));
     }
 }

@@ -90,17 +90,22 @@ namespace DrawingClip
                 _blockExtents[br.ObjectId] = new KeyValuePair<Matrix3d, Extents3d>(position, box);
             }
 
-            // 屬性文字可能超出圖塊外框，必須一併計入，否則會誤把可見的屬性隱藏
-            if (br.AttributeCollection.Count > 0)
-                using (var tr = new OpenCloseTransaction())
-                {
-                    foreach (ObjectId id in br.AttributeCollection)
-                        if (tr.GetObject(id, OpenMode.ForRead) is AttributeReference a && a.Visible && !a.Invisible
-                            && !string.IsNullOrWhiteSpace(a.TextString))
-                            box.AddExtents(a.GeometricExtents);
-                    tr.Commit();
-                }
+            AddAttributes(br, ref box);
             return box;
+        }
+
+        /// <summary>屬性文字可能超出圖塊外框，必須一併計入，否則會誤把可見的屬性隱藏。</summary>
+        internal static void AddAttributes(BlockReference br, ref Extents3d box)
+        {
+            if (br.AttributeCollection.Count == 0) return;
+            using (var tr = new OpenCloseTransaction())
+            {
+                foreach (ObjectId id in br.AttributeCollection)
+                    if (tr.GetObject(id, OpenMode.ForRead) is AttributeReference a && a.Visible && !a.Invisible
+                        && !string.IsNullOrWhiteSpace(a.TextString))
+                        box.AddExtents(a.GeometricExtents);
+                tr.Commit();
+            }
         }
 
         /// <summary>若 entity 是某個已裁剪圖塊的內容，傳回該圖塊的可見範圍。</summary>
