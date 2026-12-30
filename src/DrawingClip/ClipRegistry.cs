@@ -14,6 +14,8 @@ namespace DrawingClip
     {
         public readonly ClipBand Band;
         public readonly HashSet<ObjectId> Ids;
+        /// <summary>裁剪期間顯示在畫面上的範圍框，由 <see cref="ClipRegistry"/> 建立與清除。</summary>
+        public RangeFrame Frame;
         /// <summary>選取的圖塊內，各圖塊定義被放置的位置 (含巢狀)，用來辨識圖塊內的鎖點屬於哪個放置。</summary>
         private Dictionary<ObjectId, List<Matrix3d>> _placements;
         // 複雜圖塊的外框計算較慢，每個視埠重生都會用到；以放置位置判斷是否仍有效
@@ -130,14 +132,18 @@ namespace DrawingClip
         /// <summary>設定 (或以 null 清除) 指定圖檔的狀態。呼叫端負責重生畫面。</summary>
         public static void Set(Document doc, ClipSession session)
         {
-            if (Sessions.Remove(doc))
+            if (Sessions.TryGetValue(doc, out ClipSession old))
             {
+                Sessions.Remove(doc);
+                old.Frame?.Dispose();
+                old.Frame = null;
                 try { doc.Editor.PointFilter -= HiddenSnapFilter.OnPointFilter; }
                 catch (System.Exception) { } // 圖檔關閉中，編輯器可能已不存在
             }
             if (session != null)
             {
                 Sessions[doc] = session;
+                session.Frame = new RangeFrame(session.Band, withHandles: false);
                 doc.Editor.PointFilter += HiddenSnapFilter.OnPointFilter;
             }
             Rebuild();

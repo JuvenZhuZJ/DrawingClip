@@ -37,12 +37,33 @@ namespace DrawingClip
         public static void Clip()
         {
             Document doc = CadApp.DocumentManager.MdiActiveDocument;
+            if (doc != null) Apply(doc, previous => Prompt(doc, previous));
+        }
+
+        [CommandMethod("DRAWINGCLIPEDIT", CommandFlags.Modal | CommandFlags.NoUndoMarker)]
+        public static void Edit()
+        {
+            Document doc = CadApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
+            if (ClipRegistry.Get(doc) == null)
+            {
+                doc.Editor.WriteMessage("\n此圖檔目前沒有裁剪顯示，請先執行 DRAWINGCLIP。");
+                return;
+            }
+            Apply(doc, previous =>
+            {
+                ClipBand band = AdjustRange(doc.Editor, previous.Band);
+                return band == null ? null : new ClipSession(band, previous.Ids);
+            });
+        }
+
+        private static void Apply(Document doc, System.Func<ClipSession, ClipSession> prompt)
+        {
             Editor ed = doc.Editor;
 
             if (doc.Database.CurrentSpaceId != SymbolUtilityServices.GetBlockModelSpaceId(doc.Database))
             {
-                ed.WriteMessage("\nDRAWINGCLIP 只能在模型空間使用。");
+                ed.WriteMessage("\nDrawingClip 只能在模型空間使用。");
                 return;
             }
             if (!ed.CurrentUserCoordinateSystem.CoordinateSystem3d.Zaxis.IsParallelTo(Vector3d.ZAxis))
@@ -61,7 +82,7 @@ namespace DrawingClip
             }
             try
             {
-                next = Prompt(doc, previous);
+                next = prompt(previous);
             }
             finally
             {
@@ -72,7 +93,7 @@ namespace DrawingClip
                 }
             }
             ed.WriteMessage(next != null
-                ? $"\n已裁剪顯示 {next.Ids.Count} 個物件，顯示範圍 {next.Band.Length:0.###} × {next.Band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。執行 DRAWINGCLIPOFF 還原完整顯示。"
+                ? $"\n已裁剪顯示 {next.Ids.Count} 個物件，顯示範圍 {next.Band.Length:0.###} × {next.Band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。DRAWINGCLIPEDIT 調整範圍，DRAWINGCLIPOFF 還原完整顯示。"
                 : "\n已取消，顯示狀態未變更。");
         }
 
@@ -105,6 +126,7 @@ namespace DrawingClip
             if (ids.Length == 0) return null;
 
             ClipBand band = PromptRange(ed, previous);
+            if (band != null) band = AdjustRange(ed, band);
             return band == null ? null : new ClipSession(band, ids);
         }
 
@@ -131,6 +153,30 @@ namespace DrawingClip
                         EntityGeometry.ToPt(new Point3d(p.X, middle, p.Z).TransformBy(ucs)),
                         EntityGeometry.ToPt(new Point3d(q.X, middle, p.Z).TransformBy(ucs)), height);
                 ed.WriteMessage("\n範圍的長和寬都必須大於零，請重新指定。");
+            }
+        }
+
+        /// <summary>顯示可拖動的框，直到按 Enter 確認。按 Esc 傳回 null。</summary>
+        private static ClipBand AdjustRange(Editor ed, ClipBand band)
+        {
+            while (true)
+            {
+                using (new RangeFrame(band, withHandles: true))
+                {
+                    PromptPointResult pick = ed.GetPoint(new PromptPointOptions("\n點框的邊或角調整大小，點框內移動，按 Enter 完成: ") { AllowNone = true });
+                    if (pick.Status == PromptStatus.None) return band;
+                    if (pick.Status != PromptStatus.OK) return null;
+
+                    Pt from = EntityGeometry.ToPt(pick.Value.TransformBy(ed.CurrentUserCoordinateSystem));
+                    int handle = band.HitTest(from, RangeFrame.ViewHeight() / 50);
+                    if (handle < 0)
+                    {
+                        ed.WriteMessage("\n請點在框的邊、角，或框內。");
+                        continue;
+                    }
+                    var jig = new RangeJig(band, handle, from);
+                    if (ed.Drag(jig).Status == PromptStatus.OK) band = jig.Result; // 拖動中按 Esc 只放棄這次拖動
+                }
             }
         }
 

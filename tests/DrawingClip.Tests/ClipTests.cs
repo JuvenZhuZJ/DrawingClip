@@ -107,6 +107,40 @@ public class ClipTests
         Assert.Equal(new[] { 3, 0, 1 }, run.Select(p => p.Index));
     }
 
+    static void Box(ClipBand b, double x0, double y0, double x1, double y1)
+    { var c = b.Corners(); Near(x0, y0, c[0]); Near(x1, y1, c[2]); }
+
+    [Fact]
+    public void FrameHitTest()
+    {
+        Assert.Equal(new[] { 0, 1, 2, 3 }, Band.Corners().Select(c => Band.HitTest(c, 2)));
+        Assert.Equal(4, Band.HitTest(new(50, -11), 2)); Assert.Equal(5, Band.HitTest(new(101, 0), 2));
+        Assert.Equal(6, Band.HitTest(new(50, 9), 2)); Assert.Equal(7, Band.HitTest(new(-1, 0), 2));
+        Assert.Equal(8, Band.HitTest(new(50, 0), 2)); Assert.Equal(-1, Band.HitTest(new(50, 30), 2));
+        Assert.Equal(8, Band.HitTest(new(50, 0), 500)); // 縮得很小時仍可移動
+    }
+
+    [Fact]
+    public void FrameDrag()
+    {
+        Pt o = default;
+        Box(Band.Drag(0, o, new(-5, -20)), -5, -20, 100, 10);
+        Box(Band.Drag(1, o, new(120, -20)), 0, -20, 120, 10);
+        Box(Band.Drag(2, o, new(120, 30)), 0, -10, 120, 30);
+        Box(Band.Drag(3, o, new(-5, 30)), -5, -10, 100, 30);
+        Box(Band.Drag(4, o, new(77, -20)), 0, -20, 100, 10);
+        Box(Band.Drag(5, o, new(150, 99)), 0, -10, 150, 10);
+        Box(Band.Drag(6, o, new(77, 15)), 0, -10, 100, 15);
+        Box(Band.Drag(7, o, new(-9, 99)), -9, -10, 100, 10);
+        Box(Band.Drag(8, new(50, 0), new(60, 5)), 10, -5, 110, 15);
+        Box(Band.Drag(6, o, new(0, -30)), 0, -30, 100, -10); // 拖過對邊
+        Assert.Null(Band.Drag(6, o, new(0, -10)));
+        // 斜框：拖角後對角不動
+        var d = new ClipBand(new(0, 0), new(100, 100), 20);
+        var e = d.Drag(2, o, new(150, 160));
+        Near(d.Corners()[0].X, d.Corners()[0].Y, e.Corners()[0]); Near(150, 160, e.Corners()[2]);
+    }
+
     [Fact]
     public void BoxClassification()
     {

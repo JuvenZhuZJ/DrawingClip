@@ -63,6 +63,7 @@ namespace DrawingClip
             }
             using (ClipBoundary boundary = CreateBoundary(session.Band))
             {
+                boundary.TransformInverseBlockRefXForm = wd.Geometry.WorldToModelTransform;
                 bool pushed = wd.Geometry.PushClipBoundary(boundary);
                 try { return base.WorldDraw(entity, wd); }
                 finally { if (pushed) wd.Geometry.PopClipBoundary(); }
@@ -79,6 +80,7 @@ namespace DrawingClip
             }
             using (ClipBoundary boundary = CreateBoundary(session.Band))
             {
+                boundary.TransformInverseBlockRefXForm = vd.Geometry.WorldToModelTransform;
                 bool pushed = vd.Geometry.PushClipBoundary(boundary);
                 try { base.ViewportDraw(drawable, vd); }
                 finally { if (pushed) vd.Geometry.PopClipBoundary(); }
@@ -91,11 +93,11 @@ namespace DrawingClip
             foreach (Pt p in band.Corners()) points.Add(new Point2d(p.X, p.Y));
             var boundary = new ClipBoundary
             {
-                // 模型空間圖元以世界座標繪製，因此裁剪空間就是世界座標
+                // 模型空間圖元以世界座標繪製，因此裁剪空間就是世界座標；
+                // TransformInverseBlockRefXForm 由呼叫端依當時的模型變換設定
                 NormalVector = Vector3d.ZAxis,
                 Point = Point3d.Origin,
                 TransformToClipSpace = Matrix3d.Identity,
-                TransformInverseBlockRefXForm = Matrix3d.Identity,
                 ClippingFront = false,
                 ClippingBack = false,
                 DrawBoundary = false,

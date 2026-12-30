@@ -39,8 +39,48 @@ namespace DrawingClip.Geometry
         /// <summary>矩形四角 (依序)，供 AutoCAD 的裁剪邊界使用。</summary>
         public Pt[] Corners()
         {
-            Pt At(double u, double v) => new Pt(_ax + u * _ux - v * _uy, _ay + u * _uy + v * _ux);
             return new[] { At(0, -_half), At(_length, -_half), At(_length, _half), At(0, _half) };
+        }
+
+        private Pt At(double u, double v) => new Pt(_ax + u * _ux - v * _uy, _ay + u * _uy + v * _ux);
+
+        /// <summary>
+        /// 可拖動的部位：0-3 為角 (同 <see cref="Corners"/> 順序)，4-7 為邊 (自角 0 起依序)，8 為框內 (移動整個框)，-1 為沒點中。
+        /// </summary>
+        public int HitTest(Pt p, double tolerance)
+        {
+            Pt[] c = Corners();
+            // 框很小時縮小容差，讓框內仍可點選移動
+            double tol = Math.Min(tolerance, Math.Min(_length, Width) / 4);
+            int best = -1;
+            double distance = tolerance;
+            for (int i = 0; i < 4; i++)
+                if (p.DistanceXY(c[i]) <= (Contains(p) ? tol : distance)) { best = i; distance = p.DistanceXY(c[i]); }
+            if (best >= 0) return best;
+            for (int i = 0; i < 4; i++)
+            {
+                double d = p.DistanceXY(new Piece(Segment.Line(c[i], c[(i + 1) % 4]), 0, 0, 1).Closest(p));
+                if (d <= (Contains(p) ? tol : tolerance) && (best < 0 || d < distance)) { best = 4 + i; distance = d; }
+            }
+            return best >= 0 ? best : Contains(p) ? 8 : -1;
+        }
+
+        /// <summary>拖動後的新範圍；長或寬變成零時傳回 null。角和邊會對齊到 to，框內則依位移移動。</summary>
+        public ClipBand Drag(int handle, Pt from, Pt to)
+        {
+            double u0 = 0, u1 = _length, v0 = -_half, v1 = _half, u = U(to), v = V(to);
+            if (handle == 8)
+            {
+                double du = u - U(from), dv = v - V(from);
+                u0 += du; u1 += du; v0 += dv; v1 += dv;
+            }
+            if (handle == 0 || handle == 3 || handle == 7) u0 = u;
+            if (handle == 1 || handle == 2 || handle == 5) u1 = u;
+            if (handle == 0 || handle == 1 || handle == 4) v0 = v;
+            if (handle == 2 || handle == 3 || handle == 6) v1 = v;
+            if (Math.Abs(u1 - u0) <= 1e-6 || Math.Abs(v1 - v0) <= 1e-6) return null;
+            double middle = (v0 + v1) / 2; // 拖過對邊時自動翻面
+            return new ClipBand(At(Math.Min(u0, u1), middle), At(Math.Max(u0, u1), middle), Math.Abs(v1 - v0));
         }
 
         /// <summary>判斷世界座標外框與窄帶的關係；無法確定時傳回 Crossing。</summary>
