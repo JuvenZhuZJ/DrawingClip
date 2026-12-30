@@ -42,7 +42,7 @@ namespace DrawingClip.Installer
             };
             var intro = new Label
             {
-                Text = "AutoCAD 剖面窄帶顯示工具，支援 2019 到 2027 版。", ForeColor = Color.DimGray,
+                Text = "AutoCAD 剖面框工具，支援 2019 到 2027 版。", ForeColor = Color.DimGray,
                 Location = new Point(26, 58), Size = new Size(430, 24),
             };
             _status.Location = new Point(26, 94);
@@ -56,7 +56,7 @@ namespace DrawingClip.Installer
             _install.ForeColor = Color.White;
             _install.Font = new Font(Font.FontFamily, 13F, FontStyle.Bold);
             _install.Click += (s, e) => Run(Setup.Install,
-                "安裝完成！\n\n請開啟 AutoCAD，上方功能區會出現「DrawingClip」索引標籤。\n若詢問是否載入 DrawingClip.dll，請選「永遠載入」。");
+                "安裝完成！\n\n請開啟 AutoCAD，上方功能區會出現「剖面框」索引標籤。\n若詢問是否載入 DrawingClip.dll，請選「永遠載入」。");
 
             _remove.Text = "移除";
             _remove.Location = new Point(320, 214);

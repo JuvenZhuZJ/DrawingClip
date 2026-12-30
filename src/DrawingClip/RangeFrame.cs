@@ -14,31 +14,18 @@ namespace DrawingClip
     internal sealed class RangeFrame : IDisposable
     {
         internal const short FrameColor = 30;
-        private const short HandleColor = 150;
         private readonly List<Polyline> _shapes = new List<Polyline>();
 
-        public RangeFrame(ClipBand band, bool withHandles)
+        public RangeFrame(ClipBand band)
         {
             try
             {
-                Pt[] corners = band.Corners();
-                Add(corners, FrameColor);
-                if (!withHandles) return;
-                double half = ViewHeight() * 0.006;
-                for (int i = 0; i < 4; i++)
-                {
-                    Pt a = corners[i], b = corners[(i + 1) % 4];
-                    Add(Square(a, half), HandleColor);
-                    Add(Square(new Pt((a.X + b.X) / 2, (a.Y + b.Y) / 2), half), HandleColor);
-                }
+                Add(band.Corners(), FrameColor);
             }
             catch (System.Exception) { Dispose(); } // 框只是輔助顯示，失敗不影響裁剪
         }
 
         public static double ViewHeight() => Convert.ToDouble(CadApp.GetSystemVariable("VIEWSIZE"));
-
-        private static Pt[] Square(Pt c, double h) =>
-            new[] { new Pt(c.X - h, c.Y - h), new Pt(c.X + h, c.Y - h), new Pt(c.X + h, c.Y + h), new Pt(c.X - h, c.Y + h) };
 
         private void Add(Pt[] points, short color)
         {
@@ -64,44 +51,167 @@ namespace DrawingClip
         }
     }
 
-    /// <summary>拖動框的一個邊、角或整個框，並即時預覽。</summary>
+    /// <summary>
+    /// 調整範圍框的兩個步驟共用此拖曳器：先「選控制點」(靠近時吸附並變紅)，再「拖動」。
+    /// </summary>
     internal sealed class RangeJig : DrawJig
     {
+        private const short HandleColor = 150, HotColor = 1;
+        private readonly Editor _ed;
         private readonly ClipBand _start;
-        private readonly int _handle;
+        private readonly bool _dragging, _releaseDrops, _canDelete;
+        /// <summary>框右上角外側的紅色叉叉。</summary>
+        public const int DeleteHandle = 9;
         private readonly Pt _from;
         private Point3d _cursor;
 
         public ClipBand Result { get; private set; }
+        public int Handle { get; private set; }
+        /// <summary>選控制點時使用者按了 Enter。</summary>
+        public bool Finished { get; private set; }
+        public Pt Cursor => EntityGeometry.ToPt(_cursor);
 
-        public RangeJig(ClipBand start, int handle, Pt from)
+        /// <summary>選控制點。</summary>
+        public RangeJig(Editor ed, ClipBand band, bool canDelete)
         {
-            Result = _start = start;
-            _handle = handle;
+            _canDelete = canDelete;
+            _ed = ed;
+            Result = _start = band;
+            Handle = -1;
+        }
+
+        /// <summary>拖動已選的控制點。</summary>
+        /// <param name="releaseDrops">放開滑鼠鍵也算放下 (按住拖動)。</param>
+        public RangeJig(Editor ed, ClipBand band, int handle, Pt from, bool releaseDrops) : this(ed, band, false)
+        {
+            _dragging = true;
+            _releaseDrops = releaseDrops;
+            Handle = handle;
             _from = from;
             _cursor = EntityGeometry.ToPoint(from);
         }
 
+        private static double Radius => RangeFrame.ViewHeight() / 25;
+
+        public PromptStatus Run()
+        {
+            if (_dragging) return _ed.Drag(this).Status; // 拖動時保留物件鎖點，方便對齊圖面
+
+            // 選控制點時暫停物件鎖點，避免游標被附近圖形吸走
+            object osmode = CadApp.GetSystemVariable("OSMODE");
+            _ed.PointFilter += OnPointFilter;
+            try
+            {
+                CadApp.SetSystemVariable("OSMODE", (short)(Convert.ToInt32(osmode) | 16384));
+                return _ed.Drag(this).Status;
+            }
+            finally
+            {
+                _ed.PointFilter -= OnPointFilter;
+                CadApp.SetSystemVariable("OSMODE", osmode);
+            }
+        }
+
+        private Pt DeletePoint()
+        {
+            Pt corner = _start.HandlePoint(2), center = _start.HandlePoint(8);
+            double d = corner.DistanceXY(center), offset = RangeFrame.ViewHeight() * 0.045;
+            return new Pt(corner.X + (corner.X - center.X) / d * offset, corner.Y + (corner.Y - center.Y) / d * offset);
+        }
+
+        private int Grab(Pt p, out Pt magnet)
+        {
+            if (_canDelete)
+            {
+                magnet = DeletePoint();
+                if (p.DistanceXY(magnet) <= RangeFrame.ViewHeight() * 0.022) return DeleteHandle;
+            }
+            return _start.Grab(p, Radius, out magnet);
+        }
+
+        private void OnPointFilter(object sender, PointFilterEventArgs e)
+        {
+            try
+            {
+                Pt raw = EntityGeometry.ToPt(e.Context.RawPoint);
+                Grab(raw, out Pt magnet);
+                if (magnet.DistanceXY(raw) > 0) e.Result.NewPoint = new Point3d(magnet.X, magnet.Y, raw.Z);
+            }
+            catch (System.Exception) { } // 吸附失敗時仍可依紅色標示點選
+        }
+
         protected override SamplerStatus Sampler(JigPrompts prompts)
         {
-            PromptPointResult r = prompts.AcquirePoint(new JigPromptPointOptions("\n指定新位置: ")
+            var options = new JigPromptPointOptions(_dragging
+                ? "\n移到新位置 (可使用目前開啟的物件鎖點)，點一下放下: "
+                : (_canDelete
+                    ? "\n點藍色方塊調整、框內移動、紅色叉叉刪除，按 Enter 完成: "
+                    : "\n靠近藍色方塊，變紅後點一下選取 (框內可移動整個框)，按 Enter 完成: "))
             {
-                UserInputControls = UserInputControls.Accept3dCoordinates,
-            });
+                UserInputControls = UserInputControls.Accept3dCoordinates
+                    | (_dragging ? 0 : UserInputControls.NullResponseAccepted)
+                    | (_releaseDrops ? UserInputControls.AcceptMouseUpAsPoint : 0),
+            };
+            PromptPointResult r = prompts.AcquirePoint(options);
+            if (r.Status == PromptStatus.None && !_dragging) Finished = true;
             if (r.Status != PromptStatus.OK) return SamplerStatus.Cancel;
-            if (r.Value.IsEqualTo(_cursor)) return SamplerStatus.NoChange;
+
+            bool moved = !r.Value.IsEqualTo(_cursor);
             _cursor = r.Value;
-            Result = _start.Drag(_handle, _from, EntityGeometry.ToPt(_cursor)) ?? Result; // 長寬為零時保留上一個
+            if (_dragging)
+            {
+                if (!moved) return SamplerStatus.NoChange;
+                Result = _start.Drag(Handle, _from, Cursor) ?? Result; // 長寬為零時保留上一個
+                return SamplerStatus.OK;
+            }
+            int handle = Grab(Cursor, out _);
+            if (handle == Handle) return SamplerStatus.NoChange;
+            Handle = handle;
             return SamplerStatus.OK;
         }
 
         protected override bool WorldDraw(WorldDraw draw)
         {
-            draw.SubEntityTraits.Color = RangeFrame.FrameColor;
             Pt[] c = Result.Corners();
+            double size = RangeFrame.ViewHeight() * 0.008;
             for (int i = 0; i < 4; i++)
+            {
+                draw.SubEntityTraits.Color = Handle == 8 || Handle == 4 + i ? HotColor : RangeFrame.FrameColor;
                 draw.Geometry.WorldLine(EntityGeometry.ToPoint(c[i]), EntityGeometry.ToPoint(c[(i + 1) % 4]));
+            }
+            // 被選中的最後畫，才不會被蓋住。整框拖過對邊時編號會對調，因此拖動中只標示游標處
+            for (int i = 0; i < 9; i++)
+                if (_dragging || i != Handle) Square(draw, Result.HandlePoint(i), size, HandleColor);
+            if (_dragging) Square(draw, Handle == 8 ? Result.HandlePoint(8) : Cursor, size * 1.6, HotColor);
+            else if (Handle >= 0 && Handle != DeleteHandle) Square(draw, Result.HandlePoint(Handle), size * 1.6, HotColor);
+            if (_canDelete) DrawDelete(draw, DeletePoint(), size * (Handle == DeleteHandle ? 2.2 : 1.6));
             return true;
+        }
+
+        private static void DrawDelete(WorldDraw draw, Pt p, double h)
+        {
+            Square(draw, p, h, HotColor);
+            foreach (int sign in new[] { 1, -1 })
+            {
+                double a = h * 0.62, t = h * 0.14;
+                Fill(draw, 7, new Pt(p.X - a - t, p.Y - sign * (a - t)), new Pt(p.X - a + t, p.Y - sign * (a + t)),
+                    new Pt(p.X + a + t, p.Y + sign * (a - t)), new Pt(p.X + a - t, p.Y + sign * (a + t)));
+            }
+        }
+
+        private static void Square(WorldDraw draw, Pt p, double h, short color) =>
+            Fill(draw, color, new Pt(p.X - h, p.Y - h), new Pt(p.X + h, p.Y - h), new Pt(p.X + h, p.Y + h), new Pt(p.X - h, p.Y + h));
+
+        private static void Fill(WorldDraw draw, short color, params Pt[] corners)
+        {
+            draw.SubEntityTraits.Color = color;
+            draw.SubEntityTraits.FillType = FillType.FillAlways;
+            using (var points = new Point3dCollection())
+            {
+                foreach (Pt c in corners) points.Add(new Point3d(c.X, c.Y, 0));
+                draw.Geometry.Polygon(points);
+            }
+            draw.SubEntityTraits.FillType = FillType.FillNever;
         }
     }
 }

@@ -9,7 +9,7 @@ namespace DrawingClip.Geometry
     internal static class VisibleSnap
     {
         /// <param name="quadBase">四分點的起始角 (目前 UCS 的 X 軸方向)。</param>
-        public static List<Pt> Find(ClipBand band, ClipResult clip, SnapKind kind, Pt pick, Pt last, double quadBase)
+        public static List<Pt> Find(ClipRegion region, ClipResult clip, SnapKind kind, Pt pick, Pt last, double quadBase)
         {
             var found = new List<Pt>();
             if (!clip.TryNearest(pick, out Piece p)) return found;
@@ -55,7 +55,7 @@ namespace DrawingClip.Geometry
                     }
                     break;
             }
-            found.RemoveAll(q => !band.Contains(q)); // 例如圓心落在窄帶外
+            found.RemoveAll(q => !region.Contains(q)); // 例如圓心落在窄帶外
             return found;
         }
 

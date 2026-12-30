@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
@@ -18,7 +19,7 @@ namespace DrawingClip
         public ClipDrawOverrule() { SetCustomFilter(); }
 
         public override bool IsApplicable(RXObject subject) =>
-            subject is Entity e && ClipRegistry.TryGetBand(e, out _);
+            subject is Entity e && ClipRegistry.TryGet(e, out _, out _);
 
         public override bool WorldDraw(Drawable drawable, WorldDraw wd)
         {
@@ -26,19 +27,19 @@ namespace DrawingClip
             try
             {
                 var entity = (Entity)drawable;
-                if (!ClipRegistry.TryGetSession(entity, out ClipSession session)) return base.WorldDraw(drawable, wd);
-                ClipBand band = session.Band;
-                if (!EntityGeometry.TryRead(entity, out ClipPath path)) return DrawWithBoundary(entity, session, wd);
+                if (!ClipRegistry.TryGet(entity, out ClipSession session, out ClipRegion region)) return base.WorldDraw(drawable, wd);
+                if (!EntityGeometry.TryRead(entity, out ClipPath path)) return DrawWithBoundary(entity, session, region, wd);
 
-                ClipResult clip = band.Clip(path);
+                ClipResult clip = region.Clip(path);
                 if (clip.FullyVisible) return base.WorldDraw(drawable, wd);
 
                 // 先全部建立成功才開始畫，避免中途失敗時重複繪製
                 foreach (var run in clip.Runs)
                     foreach (Entity f in EntityGeometry.CreateFragments(entity, run)) fragments.Add(f);
             }
-            catch (System.Exception)
+            catch (System.Exception ex)
             {
+                if (drawable is Entity failed && ClipRegistry.TryGet(failed, out ClipSession s, out _)) s.DrawLog[failed.ObjectId] = "繪製錯誤：" + ex.Message;
                 DisposeAll(fragments);
                 return base.WorldDraw(drawable, wd);
             }
@@ -54,37 +55,64 @@ namespace DrawingClip
         }
 
         /// <summary>圖塊、文字、標註等：交給 AutoCAD 以裁剪邊界切開，機制和 XCLIP 相同。</summary>
-        private bool DrawWithBoundary(Entity entity, ClipSession session, WorldDraw wd)
+        private bool DrawWithBoundary(Entity entity, ClipSession session, ClipRegion region, WorldDraw wd)
         {
-            switch (session.Classify(entity))
+            List<ClipBand> crossing = Crossing(entity, session, region, out bool inside);
+            if (inside)
             {
-                case Overlap.Outside: return true; // 不畫，也不需要 ViewportDraw
-                case Overlap.Inside: return base.WorldDraw(entity, wd);
+                session.DrawLog[entity.ObjectId] = "整個在範圍內，完整顯示";
+                return base.WorldDraw(entity, wd);
             }
-            using (ClipBoundary boundary = CreateBoundary(session.Band))
+            if (crossing.Count == 0) // 不畫，也不需要 ViewportDraw
             {
-                boundary.TransformInverseBlockRefXForm = wd.Geometry.WorldToModelTransform;
-                bool pushed = wd.Geometry.PushClipBoundary(boundary);
-                try { return base.WorldDraw(entity, wd); }
-                finally { if (pushed) wd.Geometry.PopClipBoundary(); }
+                session.DrawLog[entity.ObjectId] = "整個在範圍外，已隱藏";
+                return true;
             }
+            bool done = true;
+            foreach (ClipBand band in crossing) // 每個剖面框各畫一次
+                using (ClipBoundary boundary = CreateBoundary(band))
+                {
+                    boundary.TransformInverseBlockRefXForm = wd.Geometry.WorldToModelTransform;
+                    bool pushed = wd.Geometry.PushClipBoundary(boundary);
+                    session.DrawLog[entity.ObjectId] = pushed ? "已套用裁剪邊界" : "AutoCAD 拒絕裁剪邊界";
+                    try { done &= base.WorldDraw(entity, wd); }
+                    finally { if (pushed) wd.Geometry.PopClipBoundary(); }
+                }
+            return done;
         }
 
         public override void ViewportDraw(Drawable drawable, ViewportDraw vd)
         {
-            if (!(drawable is Entity entity) || !ClipRegistry.TryGetSession(entity, out ClipSession session)
-                || session.Classify(entity) == Overlap.Inside)
+            bool inside = true;
+            List<ClipBand> crossing = null;
+            if (drawable is Entity entity && ClipRegistry.TryGet(entity, out ClipSession session, out ClipRegion region))
+                crossing = Crossing(entity, session, region, out inside);
+            if (inside)
             {
                 base.ViewportDraw(drawable, vd);
                 return;
             }
-            using (ClipBoundary boundary = CreateBoundary(session.Band))
-            {
-                boundary.TransformInverseBlockRefXForm = vd.Geometry.WorldToModelTransform;
-                bool pushed = vd.Geometry.PushClipBoundary(boundary);
-                try { base.ViewportDraw(drawable, vd); }
-                finally { if (pushed) vd.Geometry.PopClipBoundary(); }
-            }
+            foreach (ClipBand band in crossing)
+                using (ClipBoundary boundary = CreateBoundary(band))
+                {
+                    boundary.TransformInverseBlockRefXForm = vd.Geometry.WorldToModelTransform;
+                    bool pushed = vd.Geometry.PushClipBoundary(boundary);
+                    try { base.ViewportDraw(drawable, vd); }
+                    finally { if (pushed) vd.Geometry.PopClipBoundary(); }
+                }
+        }
+
+        private static List<ClipBand> Crossing(Entity entity, ClipSession session, ClipRegion region, out bool inside)
+        {
+            inside = false;
+            var crossing = new List<ClipBand>();
+            foreach (ClipBand band in region.Bands)
+                switch (session.Classify(entity, band))
+                {
+                    case Overlap.Inside: inside = true; return crossing;
+                    case Overlap.Crossing: crossing.Add(band); break;
+                }
+            return crossing;
         }
 
         private static ClipBoundary CreateBoundary(ClipBand band)
@@ -119,7 +147,7 @@ namespace DrawingClip
         public ClipSnapOverrule() { SetCustomFilter(); }
 
         public override bool IsApplicable(RXObject subject) =>
-            subject is Entity e && ClipRegistry.TryGetBand(e, out _);
+            subject is Entity e && ClipRegistry.TryGet(e, out _, out _);
 
         public override void GetObjectSnapPoints(Entity entity, ObjectSnapModes mode, IntPtr marker, Point3d pick, Point3d last,
             Matrix3d view, Point3dCollection points, IntegerCollection geometryIds)
@@ -139,8 +167,8 @@ namespace DrawingClip
         {
             try
             {
-                if (!ClipRegistry.TryGetBand(entity, out ClipBand band) || !EntityGeometry.TryRead(entity, out ClipPath path)) return false;
-                return Find(band, path, entity.Database, mode, pick, last, points);
+                if (!ClipRegistry.TryGet(entity, out _, out ClipRegion region) || !EntityGeometry.TryRead(entity, out ClipPath path)) return false;
+                return Find(region, path, entity.Database, mode, pick, last, points);
             }
             catch (System.Exception) { return false; }
         }
@@ -151,18 +179,19 @@ namespace DrawingClip
         {
             try
             {
-                if (!ClipRegistry.TryGetBlockBand(entity, insertion, out ClipBand band)) return false;
+                ClipRegion region = ClipRegistry.FindBlockRegion(entity, insertion);
+                if (region == null) return false;
                 // 不等比縮放的圓弧無法轉成圓弧，會擲出例外並退回原生鎖點 (仍由 HiddenSnapFilter 過濾)
                 using (Entity copy = entity.GetTransformedCopy(insertion))
-                    return EntityGeometry.TryRead(copy, out ClipPath path) && Find(band, path, entity.Database, mode, pick, last, points);
+                    return EntityGeometry.TryRead(copy, out ClipPath path) && Find(region, path, entity.Database, mode, pick, last, points);
             }
             catch (System.Exception) { return false; }
         }
 
-        private static bool Find(ClipBand band, ClipPath path, Database db, ObjectSnapModes mode, Point3d pick, Point3d last,
+        private static bool Find(ClipRegion region, ClipPath path, Database db, ObjectSnapModes mode, Point3d pick, Point3d last,
             Point3dCollection points)
         {
-            ClipResult clip = band.Clip(path);
+            ClipResult clip = region.Clip(path);
             if (clip.FullyVisible && mode != ObjectSnapModes.ModeCenter) return false;
 
             SnapKind kind;
@@ -178,7 +207,7 @@ namespace DrawingClip
                 default: return true; // 這幾類圖元沒有其他鎖點
             }
             Vector3d x = db.Ucsxdir;
-            foreach (Pt p in VisibleSnap.Find(band, clip, kind, EntityGeometry.ToPt(pick), EntityGeometry.ToPt(last), Math.Atan2(x.Y, x.X)))
+            foreach (Pt p in VisibleSnap.Find(region, clip, kind, EntityGeometry.ToPt(pick), EntityGeometry.ToPt(last), Math.Atan2(x.Y, x.X)))
                 points.Add(EntityGeometry.ToPoint(p));
             return true;
         }
@@ -224,7 +253,7 @@ namespace DrawingClip
             }
         }
 
-        private static bool IsClipped(Entity e) => ClipRegistry.TryGetBand(e, out _);
+        private static bool IsClipped(Entity e) => ClipRegistry.TryGet(e, out _, out _);
 
         // 裁剪後的聚合線，圖形標記對應切段編號而非原段號，因此改用 0 (整個圖元)
         private static IntPtr Marker(Entity e, IntPtr marker) => IsClipped(e) ? IntPtr.Zero : marker;
@@ -239,8 +268,8 @@ namespace DrawingClip
         {
             try
             {
-                return ClipRegistry.TryGetBand(e, out ClipBand band) && EntityGeometry.TryRead(e, out ClipPath path)
-                    && band.Hides(path, EntityGeometry.ToPt(p));
+                return ClipRegistry.TryGet(e, out _, out ClipRegion region) && EntityGeometry.TryRead(e, out ClipPath path)
+                    && region.Hides(path, EntityGeometry.ToPt(p));
             }
             catch (System.Exception) { return false; }
         }
@@ -268,13 +297,14 @@ namespace DrawingClip
                 InputPointContext c = e.Context;
                 if (!c.PointComputed || (c.History & PointHistoryBits.ObjectSnapped) == 0) return;
                 ClipSession session = ClipRegistry.Get(c.Document);
-                if (session == null || session.Band.Contains(EntityGeometry.ToPt(c.ObjectSnappedPoint))) return;
+                if (session == null) return;
                 if (c.GetAlignmentPaths().Length > 0) return; // 延伸、平行追蹤是使用者刻意離開窄帶
 
                 foreach (FullSubentityPath path in c.GetKeyPointEntities())
                 {
                     ObjectId[] ids = path.GetObjectIds();
-                    if (ids == null || !ids.Any(session.Ids.Contains)) continue;
+                    if (ids == null || !ids.Any(id => session.Regions.TryGetValue(id, out ClipRegion region)
+                            && !region.Contains(EntityGeometry.ToPt(c.ObjectSnappedPoint)))) continue;
                     e.Result.NewPoint = c.RawPoint;
                     e.Result.DisplayObjectSnapGlyph = false;
                     return;

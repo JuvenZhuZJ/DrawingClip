@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
@@ -24,7 +26,7 @@ namespace DrawingClip
 
         public void Terminate()
         {
-            ClipRegistry.Clear();
+            ClipRegistry.ClearAll();
             try { RibbonUi.Stop(); }
             catch (System.Exception) { }
         }
@@ -33,105 +35,202 @@ namespace DrawingClip
     public static class Commands
     {
         // NoUndoMarker：裁剪狀態不是圖面變更，U 不應停在這裡
-        [CommandMethod("DRAWINGCLIP", CommandFlags.Modal | CommandFlags.NoUndoMarker)]
+        private const CommandFlags Flags = CommandFlags.Modal | CommandFlags.NoUndoMarker;
+
+        /// <summary>新增一個剖面框。</summary>
+        [CommandMethod("DRAWINGCLIP", Flags)]
         public static void Clip()
         {
             Document doc = CadApp.DocumentManager.MdiActiveDocument;
-            if (doc != null) Apply(doc, previous => Prompt(doc, previous));
-        }
-
-        [CommandMethod("DRAWINGCLIPEDIT", CommandFlags.Modal | CommandFlags.NoUndoMarker)]
-        public static void Edit()
-        {
-            Document doc = CadApp.DocumentManager.MdiActiveDocument;
-            if (doc == null) return;
-            if (ClipRegistry.Get(doc) == null)
-            {
-                doc.Editor.WriteMessage("\n此圖檔目前沒有裁剪顯示，請先執行 DRAWINGCLIP。");
-                return;
-            }
-            Apply(doc, previous =>
-            {
-                ClipBand band = AdjustRange(doc.Editor, previous.Band);
-                return band == null ? null : new ClipSession(band, previous.Ids);
-            });
-        }
-
-        private static void Apply(Document doc, System.Func<ClipSession, ClipSession> prompt)
-        {
+            if (doc == null || !CheckSpace(doc)) return;
             Editor ed = doc.Editor;
+            IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
+            ClipFrame last = frames.LastOrDefault();
 
-            if (doc.Database.CurrentSpaceId != SymbolUtilityServices.GetBlockModelSpaceId(doc.Database))
+            PromptSelectionResult selection = ed.GetSelection(new PromptSelectionOptions
             {
-                ed.WriteMessage("\nDrawingClip 只能在模型空間使用。");
+                MessageForAdding = last == null ? "\n選取要裁剪顯示的平面圖物件" : "\n選取要裁剪顯示的平面圖物件 (直接按 Enter 沿用上一個剖面框的物件)",
+            });
+            ObjectId[] ids = new ObjectId[0];
+            if (selection.Status == PromptStatus.OK) ids = selection.Value.GetObjectIds();
+            else if (selection.Status == PromptStatus.Error && last != null) ids = last.Ids.Where(id => !id.IsErased).ToArray(); // Enter
+            if (ids.Length == 0)
+            {
+                ed.WriteMessage("\n已取消，顯示狀態未變更。");
                 return;
             }
-            if (!ed.CurrentUserCoordinateSystem.CoordinateSystem3d.Zaxis.IsParallelTo(Vector3d.ZAxis))
-            {
-                ed.WriteMessage("\n目前 UCS 必須平行世界 XY 平面 (可繞 Z 軸旋轉)。");
-                return;
-            }
 
-            // 重選時先顯示完整圖形；未完成 (Esc 或錯誤) 則還原先前狀態
-            ClipSession previous = ClipRegistry.Get(doc), next = null;
-            double seconds = 0;
-            if (previous != null)
+            // 選到的物件若已被其他剖面框裁剪，先完整顯示，才看得到要框哪裡
+            ClipSession session = ClipRegistry.Get(doc);
+            bool suspended = session != null && ids.Any(session.Regions.ContainsKey);
+            if (suspended)
             {
-                ClipRegistry.Set(doc, null);
+                ClipRegistry.Set(doc, frames, new HashSet<ObjectId>(ids));
                 Regen(doc);
             }
+            ClipFrame added = null;
+            double seconds = 0;
             try
             {
-                next = prompt(previous);
+                ClipBand band = PromptRange(ed, last);
+                if (band != null) band = Adjust(ed, band, false, null, out _);
+                if (band != null) added = new ClipFrame(band, ids);
             }
             finally
             {
-                if (previous != null || next != null)
+                if (added != null || suspended)
                 {
-                    ClipRegistry.Set(doc, next ?? previous);
+                    ClipRegistry.Set(doc, added == null ? frames : frames.Append(added).ToArray());
                     seconds = Regen(doc);
                 }
             }
-            ed.WriteMessage(next != null
-                ? $"\n已裁剪顯示 {next.Ids.Count} 個物件，顯示範圍 {next.Band.Length:0.###} × {next.Band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。DRAWINGCLIPEDIT 調整範圍，DRAWINGCLIPOFF 還原完整顯示。"
-                : "\n已取消，顯示狀態未變更。");
+            ed.WriteMessage(added == null
+                ? "\n已取消，顯示狀態未變更。"
+                : $"\n已新增剖面框，裁剪 {ids.Length} 個物件，範圍 {added.Band.Length:0.###} × {added.Band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。點框的邊線可調整或刪除。");
         }
 
-        [CommandMethod("DRAWINGCLIPOFF", CommandFlags.Modal | CommandFlags.NoUndoMarker)]
+        /// <summary>調整或刪除一個剖面框。由按鈕執行，或直接點圖面上的框線 (<see cref="FrameClick"/>)。</summary>
+        [CommandMethod("DRAWINGCLIPEDIT", Flags)]
+        public static void Edit()
+        {
+            Document doc = CadApp.DocumentManager.MdiActiveDocument;
+            ClipFrame clicked = FrameClick.TakeClicked();
+            if (doc == null || !CheckSpace(doc)) return;
+            Editor ed = doc.Editor;
+            IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
+            ClipFrame frame = frames.Contains(clicked) ? clicked : PickFrame(ed, frames, "調整");
+            if (frame == null) return;
+
+            // 真正開始拖動時才顯示完整圖形；只是點一下看看或刪除時，不必多重生一次
+            bool suspended = false, delete = false;
+            ClipBand band = null;
+            double seconds = 0;
+            ClipRegistry.Set(doc, frames, null, frame);
+            try
+            {
+                band = Adjust(ed, frame.Band, true, () =>
+                {
+                    if (suspended) return;
+                    suspended = true;
+                    ClipRegistry.Set(doc, frames, frame.Ids, frame);
+                    Regen(doc);
+                }, out delete);
+            }
+            finally
+            {
+                bool changed = delete || (band != null && band != frame.Band);
+                if (delete) ClipRegistry.Set(doc, frames.Where(f => f != frame).ToArray());
+                else ClipRegistry.Set(doc, frames.Select(f => f == frame && changed ? new ClipFrame(band, frame.Ids) : f).ToArray());
+                if (changed || suspended) seconds = Regen(doc);
+            }
+            ed.WriteMessage(delete ? $"\n已刪除剖面框，還原其物件的顯示 (更新畫面 {seconds:0.0} 秒)。"
+                : band == null ? "\n已取消，剖面框未變更。"
+                : $"\n剖面框範圍 {band.Length:0.###} × {band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。");
+        }
+
+        /// <summary>將漏選的物件加入剖面框；已在裁剪中的物件則說明狀態，方便找出沒被裁掉的原因。</summary>
+        [CommandMethod("DRAWINGCLIPADD", Flags)]
+        public static void Add()
+        {
+            Document doc = CadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            Editor ed = doc.Editor;
+            IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
+            ClipFrame frame = PickFrame(ed, frames, "加入物件");
+            if (frame == null) return;
+
+            PromptSelectionResult selection = ed.GetSelection(new PromptSelectionOptions { MessageForAdding = "\n選取沒有被裁掉的物件" });
+            if (selection.Status != PromptStatus.OK) return;
+
+            ObjectId[] ids = selection.Value.GetObjectIds();
+            ObjectId[] added = ids.Where(id => !frame.Ids.Contains(id)).ToArray();
+            ClipSession session = ClipRegistry.Get(doc);
+            foreach (ObjectId id in ids.Where(frame.Ids.Contains).Take(5)) ed.WriteMessage("\n[已在裁剪中] " + Describe(id, session, frame.Band));
+            if (added.Length == 0) return;
+
+            ClipRegistry.Set(doc, frames.Select(f => f == frame ? new ClipFrame(f.Band, f.Ids.Concat(added)) : f).ToArray());
+            double seconds = Regen(doc);
+            ed.WriteMessage($"\n已加入 {added.Length} 個先前沒有選到的物件 (更新畫面 {seconds:0.0} 秒)。");
+        }
+
+        /// <summary>還原選定的一個剖面框。</summary>
+        [CommandMethod("DRAWINGCLIPREMOVE", Flags)]
+        public static void Remove()
+        {
+            Document doc = CadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
+            ClipFrame frame = PickFrame(doc.Editor, frames, "還原");
+            if (frame == null) return;
+            ClipRegistry.Set(doc, frames.Where(f => f != frame).ToArray());
+            double seconds = Regen(doc);
+            doc.Editor.WriteMessage($"\n已還原此剖面框，尚有 {frames.Count - 1} 個 (更新畫面 {seconds:0.0} 秒)。");
+        }
+
+        /// <summary>還原全部剖面框。</summary>
+        [CommandMethod("DRAWINGCLIPOFF", Flags)]
         public static void Off()
         {
             Document doc = CadApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
             if (ClipRegistry.Get(doc) == null)
             {
-                doc.Editor.WriteMessage("\n此圖檔目前沒有裁剪顯示。");
+                doc.Editor.WriteMessage("\n此圖檔目前沒有剖面框。");
                 return;
             }
-            ClipRegistry.Set(doc, null);
+            ClipRegistry.Clear(doc);
             double seconds = Regen(doc);
-            doc.Editor.WriteMessage($"\n已還原完整顯示 (更新畫面 {seconds:0.0} 秒)。");
+            doc.Editor.WriteMessage($"\n已全部還原 (更新畫面 {seconds:0.0} 秒)。");
         }
 
-        private static ClipSession Prompt(Document doc, ClipSession previous)
+        private static bool CheckSpace(Document doc)
         {
-            Editor ed = doc.Editor;
-            PromptSelectionResult selection = ed.GetSelection(new PromptSelectionOptions
-            {
-                MessageForAdding = previous == null ? "\n選取要裁剪顯示的平面圖物件" : "\n選取要裁剪顯示的平面圖物件 (直接按 Enter 沿用上次的物件)",
-            });
-            ObjectId[] ids;
-            if (selection.Status == PromptStatus.OK) ids = selection.Value.GetObjectIds();
-            else if (selection.Status == PromptStatus.Error && previous != null) ids = previous.Ids.Where(id => !id.IsErased).ToArray(); // Enter
-            else return null;
-            if (ids.Length == 0) return null;
+            string problem = null;
+            if (doc.Database.CurrentSpaceId != SymbolUtilityServices.GetBlockModelSpaceId(doc.Database))
+                problem = "剖面框只能在模型空間使用。";
+            else if (!doc.Editor.CurrentUserCoordinateSystem.CoordinateSystem3d.Zaxis.IsParallelTo(Vector3d.ZAxis))
+                problem = "目前 UCS 必須平行世界 XY 平面 (可繞 Z 軸旋轉)。";
+            if (problem != null) doc.Editor.WriteMessage("\n" + problem);
+            return problem == null;
+        }
 
-            ClipBand band = PromptRange(ed, previous);
-            if (band != null) band = AdjustRange(ed, band);
-            return band == null ? null : new ClipSession(band, ids);
+        /// <summary>只有一個時直接使用；有多個時讓使用者點選，取框線最近的。</summary>
+        private static ClipFrame PickFrame(Editor ed, IReadOnlyList<ClipFrame> frames, string purpose)
+        {
+            if (frames.Count == 0) ed.WriteMessage("\n此圖檔目前沒有剖面框，請先新增。");
+            if (frames.Count <= 1) return frames.FirstOrDefault();
+            PromptPointResult r = ed.GetPoint($"\n點選要{purpose}的剖面框: ");
+            if (r.Status != PromptStatus.OK) return null;
+            Pt p = EntityGeometry.ToPt(r.Value.TransformBy(ed.CurrentUserCoordinateSystem));
+            return frames.OrderBy(f => f.Band.DistanceToEdge(p)).First();
+        }
+
+        private static string Describe(ObjectId id, ClipSession session, ClipBand band)
+        {
+            try
+            {
+                using (var tr = new OpenCloseTransaction())
+                {
+                    var entity = (Entity)tr.GetObject(id, OpenMode.ForRead);
+                    string text = $"{id.ObjectClass.DxfName} ({id.ObjectClass.Name})，圖層 {entity.Layer}";
+                    if (entity is BlockReference br)
+                    {
+                        var block = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
+                        var content = block.Cast<ObjectId>().GroupBy(x => x.ObjectClass.DxfName).Select(g => $"{g.Key}×{g.Count()}");
+                        text += $"，圖塊「{br.Name}」{(block.IsFromExternalReference ? " 外部參考" : "")}{(br.IsDynamicBlock ? " 動態" : "")}"
+                            + $"，比例 {br.ScaleFactors}，內容 {string.Join(" ", content.Take(12))}"
+                            + (br.ExtensionDictionary.IsNull ? "" : "，有延伸字典");
+                    }
+                    Extents3d box = entity.GeometricExtents;
+                    text += $"，外框 ({box.MinPoint.X:0.#},{box.MinPoint.Y:0.#})-({box.MaxPoint.X:0.#},{box.MaxPoint.Y:0.#})，判斷 {session.Classify(entity, band)}";
+                    return text + "，繪製：" + (session.DrawLog.TryGetValue(id, out string log) ? log : "依線段計算");
+                }
+            }
+            catch (System.Exception ex) { return id.ObjectClass.DxfName + "，讀取失敗：" + ex.Message; }
         }
 
         /// <summary>預設以兩個角點框選範圍；選項 L 改用剖切線加總寬度。取消時傳回 null。</summary>
-        private static ClipBand PromptRange(Editor ed, ClipSession previous)
+        private static ClipBand PromptRange(Editor ed, ClipFrame previous)
         {
             var firstOptions = new PromptPointOptions("\n框選要顯示的範圍，指定第一個角點");
             firstOptions.Keywords.Add("Line", "L", "剖切線(L)");
@@ -156,31 +255,45 @@ namespace DrawingClip
             }
         }
 
-        /// <summary>顯示可拖動的框，直到按 Enter 確認。按 Esc 傳回 null。</summary>
-        private static ClipBand AdjustRange(Editor ed, ClipBand band)
+        /// <summary>顯示可拖動的框，直到按 Enter 確認。按 Esc 或刪除時傳回 null。</summary>
+        /// <param name="beforeDrag">每次開始拖動前呼叫。</param>
+        private static ClipBand Adjust(Editor ed, ClipBand band, bool canDelete, System.Action beforeDrag, out bool delete)
         {
+            delete = false;
             while (true)
             {
-                using (new RangeFrame(band, withHandles: true))
-                {
-                    PromptPointResult pick = ed.GetPoint(new PromptPointOptions("\n點框的邊或角調整大小，點框內移動，按 Enter 完成: ") { AllowNone = true });
-                    if (pick.Status == PromptStatus.None) return band;
-                    if (pick.Status != PromptStatus.OK) return null;
+                var pick = new RangeJig(ed, band, canDelete);
+                PromptStatus status = pick.Run();
+                if (pick.Finished) return band;
+                if (status != PromptStatus.OK || pick.Handle < 0) return null;
 
-                    Pt from = EntityGeometry.ToPt(pick.Value.TransformBy(ed.CurrentUserCoordinateSystem));
-                    int handle = band.HitTest(from, RangeFrame.ViewHeight() / 50);
-                    if (handle < 0)
-                    {
-                        ed.WriteMessage("\n請點在框的邊、角，或框內。");
-                        continue;
-                    }
-                    var jig = new RangeJig(band, handle, from);
-                    if (ed.Drag(jig).Status == PromptStatus.OK) band = jig.Result; // 拖動中按 Esc 只放棄這次拖動
+                // 先當作「按住拖動」；若放開時滑鼠幾乎沒動，就是點選，改為移動後再點一下放下
+                if (pick.Handle == RangeJig.DeleteHandle)
+                {
+                    delete = true;
+                    return null;
                 }
+                GetCursorPos(out ScreenPoint down);
+                beforeDrag?.Invoke();
+                var drag = new RangeJig(ed, band, pick.Handle, pick.Cursor, releaseDrops: true);
+                status = drag.Run();
+                GetCursorPos(out ScreenPoint up);
+                if (status == PromptStatus.OK && System.Math.Abs(up.X - down.X) <= 5 && System.Math.Abs(up.Y - down.Y) <= 5)
+                {
+                    drag = new RangeJig(ed, band, pick.Handle, pick.Cursor, releaseDrops: false);
+                    status = drag.Run();
+                }
+                if (status == PromptStatus.OK) band = drag.Result; // 拖動中按 Esc 只放棄這次拖動
             }
         }
 
-        private static ClipBand PromptSectionLine(Editor ed, ClipSession previous)
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct ScreenPoint { public int X, Y; }
+
+        [DllImport("user32.dll")]
+        internal static extern bool GetCursorPos(out ScreenPoint point);
+
+        private static ClipBand PromptSectionLine(Editor ed, ClipFrame previous)
         {
             PromptPointResult first = ed.GetPoint("\n指定剖切線第一點: ");
             if (first.Status != PromptStatus.OK) return null;
@@ -196,7 +309,7 @@ namespace DrawingClip
                 ed.WriteMessage("\n兩端點不可重合，請重新指定。");
             }
 
-            var widthOptions = new PromptDistanceOptions("\n輸入窄帶總寬度") { AllowNegative = false, AllowZero = false, AllowNone = false };
+            var widthOptions = new PromptDistanceOptions("\n輸入剖面框總寬度") { AllowNegative = false, AllowZero = false, AllowNone = false };
             if (previous != null)
             {
                 widthOptions.DefaultValue = previous.Band.Width;

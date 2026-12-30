@@ -78,7 +78,8 @@ namespace DrawingClip
                 CheckFull("裁剪前");
 
                 dbmod = CadApp.GetSystemVariable("DBMOD");
-                ClipRegistry.Set(doc, new ClipSession(new ClipBand(new Pt(0, 0), new Pt(160, 0), 20), plan));
+                var first = new ClipFrame(new ClipBand(new Pt(0, 0), new Pt(160, 0), 20), plan);
+                ClipRegistry.Set(doc, new[] { first });
                 Refresh();
 
                 Check("裁剪中：直線切點可鎖端點", Snaps("_end", 20, 10, 0, -0.3));
@@ -107,15 +108,137 @@ namespace DrawingClip
                 Check("裁剪中：圖塊帶外端點不可鎖", !Snaps("_end", 155, 50, 0, -0.3));
                 Check("裁剪中：帶內交點 (圖塊×未選取線) 可鎖", Snaps("_int", 155, 3, 0.2, 0.2));
                 Check("裁剪中：未選取的剖面線在帶外照常顯示", Picked(-5, 3) == 1);
+
+                // 第二個剖面框 (y = 35 到 45) 使用相同物件，再單獨還原
+                ClipRegistry.Set(doc, new[] { first, new ClipFrame(new ClipBand(new Pt(0, 40), new Pt(160, 40), 10), plan) });
+                Refresh();
+                Check("兩個剖面框：直線在兩個框內都顯示", Picked(20, 40) == 1 && Picked(20, -5) == 1);
+                Check("兩個剖面框：直線在框與框之間隱藏", Picked(20, 20) == 0);
+                Check("兩個剖面框：圖塊在兩個框內都顯示", Picked(155, 40) == 1 && Picked(155, -5) == 1);
+                Check("兩個剖面框：圖塊在框與框之間隱藏", Picked(155, 20) == 0);
+                Check("兩個剖面框：第二個框的切點可鎖端點", Snaps("_end", 20, 45, 0, -0.3));
+                ClipRegistry.Set(doc, new[] { first });
+                Refresh();
+                Check("還原一個剖面框：只有該框的部分消失", Picked(20, 40) == 0 && Picked(20, -5) == 1);
             }
             finally
             {
-                ClipRegistry.Set(doc, null);
+                ClipRegistry.Clear(doc);
                 Refresh();
             }
             CheckFull("還原後");
             Check("裁剪與還原未修改圖檔 (DBMOD 不變)", Equals(dbmod, CadApp.GetSystemVariable("DBMOD")));
+            CheckTypes(doc, Check, Picked, Refresh);
             ed.WriteMessage(failed == 0 ? "\n全部通過。圖形已保留，可接著做手動驗收。" : $"\n有 {failed} 項失敗。請保留此輸出，並附上 AutoCAD 版本。");
+        }
+
+        /// <summary>逐一檢查各種圖元：每個都是 y = -50 到 50 的直立圖形，範圍外的部分不可再選取。</summary>
+        private static void CheckTypes(Document doc, Action<string, bool> check, Func<double, double, int> picked, Action refresh)
+        {
+            Database db = doc.Database;
+            var items = new System.Collections.Generic.List<Tuple<string, double, ObjectId>>();
+            using (Transaction tr = db.TransactionManager.StartTransaction())
+            {
+                var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForWrite);
+                double x = 200;
+                Point3d P(double dx, double y) => new Point3d(x + dx, y, 0);
+                void Try(string name, Func<Entity> create, Action<Entity> afterAppend = null)
+                {
+                    Entity e = null;
+                    try
+                    {
+                        e = create();
+                        e.SetDatabaseDefaults(db);
+                        ObjectId id = space.AppendEntity(e);
+                        tr.AddNewlyCreatedDBObject(e, true);
+                        afterAppend?.Invoke(e);
+                        items.Add(Tuple.Create(name, x, id));
+                    }
+                    catch (System.Exception ex) { doc.Editor.WriteMessage($"\n[略過] {name}：無法建立測試圖形 ({ex.Message})"); }
+                    x += 12;
+                }
+
+                Try("橢圓", () => new Ellipse(P(0, 0), Vector3d.ZAxis, new Vector3d(0, 52, 0), 0.01, 0, 2 * Math.PI));
+                Try("雲形線", () => new Spline(new Point3dCollection(new[] { P(0, -50), P(0.3, -20), P(-0.3, 20), P(0, 50) }), 3, 0));
+                Try("舊式聚合線", () => new Polyline2d(Poly2dType.SimplePoly, new Point3dCollection(new[] { P(0, -50), P(0, 50) }), 0, false, 0, 0, new DoubleCollection(new double[] { 0, 0 })));
+                Try("3D 聚合線", () => new Polyline3d(Poly3dType.SimplePoly, new Point3dCollection(new[] { P(0, -50), P(0, 50) }), false));
+                Try("單行文字", () => new DBText { Position = P(1.5, -50), Height = 3, Rotation = Math.PI / 2, TextString = new string('M', 40) });
+                Try("標註", () => new RotatedDimension(Math.PI / 2, P(-3, -50), P(-3, 50), P(0, 0), "", db.Dimstyle));
+                Try("引線", () =>
+                {
+                    var leader = new Leader();
+                    leader.AppendVertex(P(0, -50));
+                    leader.AppendVertex(P(0, 50));
+                    return leader;
+                });
+                Try("複線", () =>
+                {
+                    var line = new Mline { Style = db.CmlstyleID, Normal = Vector3d.ZAxis };
+                    line.AppendSegment(P(0, -50));
+                    line.AppendSegment(P(0, 50));
+                    return line;
+                });
+                Try("2D 實面", () => new Solid(P(-0.5, -50), P(0.5, -50), P(-0.5, 50), P(0.5, 50)));
+                Try("3D 面", () => new Face(P(-0.5, -50), P(0.5, -50), P(0.5, 50), P(-0.5, 50), true, true, true, true));
+                Try("填充線", () => new Hatch(), e =>
+                {
+                    var hatch = (Hatch)e;
+                    hatch.SetHatchPattern(HatchPatternType.PreDefined, "SOLID");
+                    hatch.AppendLoop(HatchLoopTypes.External,
+                        new Point2dCollection(new[] { new Point2d(x - 0.5, -50), new Point2d(x + 0.5, -50), new Point2d(x + 0.5, 50), new Point2d(x - 0.5, 50), new Point2d(x - 0.5, -50) }),
+                        new DoubleCollection(new double[5]));
+                    hatch.EvaluateHatch(true);
+                });
+                Try("建構線", () => new Xline { BasePoint = P(0, 0), UnitDir = Vector3d.YAxis });
+                Try("射線", () => new Ray { BasePoint = P(0, -50), UnitDir = Vector3d.YAxis });
+
+                // 巢狀、鏡射、不等比縮放的圖塊
+                var blocks = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
+                ObjectId outer;
+                if (blocks.Has("DRAWINGCLIP_TEST2")) outer = blocks["DRAWINGCLIP_TEST2"];
+                else
+                {
+                    var block = new BlockTableRecord { Name = "DRAWINGCLIP_TEST2" };
+                    outer = blocks.Add(block);
+                    tr.AddNewlyCreatedDBObject(block, true);
+                    var inner = new BlockReference(Point3d.Origin, blocks["DRAWINGCLIP_TEST"]) { Rotation = Math.PI / 2 };
+                    inner.SetDatabaseDefaults(db);
+                    block.AppendEntity(inner);
+                    tr.AddNewlyCreatedDBObject(inner, true);
+                }
+                Try("巢狀圖塊", () => new BlockReference(P(0, 0), outer) { ScaleFactors = new Scale3d(2) });
+                Try("鏡射圖塊", () => new BlockReference(P(0, 0), outer) { ScaleFactors = new Scale3d(-2, 2, 2) });
+                Try("不等比縮放圖塊", () => new BlockReference(P(0, 0), outer) { ScaleFactors = new Scale3d(0.5, 2, 1) });
+                tr.Commit();
+            }
+
+            using (ViewTableRecord view = doc.Editor.GetCurrentView())
+            {
+                double ratio = view.Width / view.Height;
+                view.CenterPoint = new Point2d(295, 0);
+                view.Height = Math.Max(120, 220 / ratio);
+                view.Width = view.Height * ratio;
+                doc.Editor.SetCurrentView(view);
+            }
+            refresh();
+            bool[] full = items.Select(i => picked(i.Item2, 40) > 0 && picked(i.Item2, -40) > 0).ToArray();
+            try
+            {
+                ClipRegistry.Set(doc, new[] { new ClipFrame(new ClipBand(new Pt(190, 0), new Pt(400, 0), 20), items.Select(i => i.Item3)) });
+                refresh();
+                for (int i = 0; i < items.Count; i++)
+                {
+                    double x = items[i].Item2;
+                    if (!full[i]) doc.Editor.WriteMessage($"\n[略過] {items[i].Item1}：裁剪前就無法選取，不能判斷");
+                    else check("各類圖元裁剪：" + items[i].Item1,
+                        picked(x, 40) == 0 && picked(x, -40) == 0 && picked(x, 12) == 0 && (picked(x, 5) > 0 || picked(x, -5) > 0));
+                }
+            }
+            finally
+            {
+                ClipRegistry.Clear(doc);
+                refresh();
+            }
         }
 
         private static bool IsModelSpaceEmpty(Database db)

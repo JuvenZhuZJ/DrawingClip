@@ -65,6 +65,49 @@ namespace DrawingClip.Geometry
             return best >= 0 ? best : Contains(p) ? 8 : -1;
         }
 
+        /// <summary>控制點位置：角、邊的中點、框的中心。</summary>
+        public Pt HandlePoint(int handle)
+        {
+            switch (handle)
+            {
+                case 4: return At(_length / 2, -_half);
+                case 5: return At(_length, 0);
+                case 6: return At(_length / 2, _half);
+                case 7: return At(0, 0);
+                case 8: return At(_length / 2, 0);
+                default: return Corners()[handle];
+            }
+        }
+
+        /// <summary>
+        /// 目前游標會抓到的部位，一定有結果：靠近邊或角時抓該處，框內其他地方移動整個框，框外則抓最近的控制點。
+        /// </summary>
+        /// <param name="magnet">吸附後的位置；不在吸附距離內時等於 p。</param>
+        public int Grab(Pt p, double radius, out Pt magnet)
+        {
+            int handle = HitTest(p, radius);
+            magnet = p;
+            if (handle >= 0 && handle < 4) magnet = HandlePoint(handle);
+            else if (handle >= 4 && handle < 8)
+            {
+                Pt[] c = Corners();
+                int i = handle - 4;
+                magnet = p.DistanceXY(HandlePoint(handle)) <= radius
+                    ? HandlePoint(handle)
+                    : new Piece(Segment.Line(c[i], c[(i + 1) % 4]), 0, 0, 1).Closest(p);
+            }
+            else if (handle == 8 && p.DistanceXY(HandlePoint(8)) <= Math.Min(radius, Math.Min(_length, Width) / 4)) magnet = HandlePoint(8);
+            if (handle >= 0) return handle;
+
+            double best = double.MaxValue;
+            for (int i = 0; i < 8; i++)
+            {
+                double d = p.DistanceXY(HandlePoint(i));
+                if (d < best) { best = d; handle = i; }
+            }
+            return handle;
+        }
+
         /// <summary>拖動後的新範圍；長或寬變成零時傳回 null。角和邊會對齊到 to，框內則依位移移動。</summary>
         public ClipBand Drag(int handle, Pt from, Pt to)
         {
@@ -99,58 +142,17 @@ namespace DrawingClip.Geometry
             return outside ? Overlap.Outside : Overlap.Crossing;
         }
 
-        /// <summary>p 位於 path 上、但在窄帶外，也就是屬於被隱藏的部分。</summary>
-        public bool Hides(ClipPath path, Pt p)
+        /// <summary>線段在此範圍內的參數區間。</summary>
+        public List<KeyValuePair<double, double>> Spans(Segment seg) => seg.IsArc ? ClipArc(seg) : ClipLine(seg);
+
+        /// <summary>到範圍邊框的最短距離。</summary>
+        public double DistanceToEdge(Pt p)
         {
-            if (Contains(p)) return false;
-            for (int i = 0; i < path.Segments.Count; i++)
-                if (p.DistanceXY(new Piece(path.Segments[i], i, 0, 1).Closest(p)) <= Tol * 100) return true;
-            return false;
-        }
-
-        public ClipResult Clip(ClipPath path)
-        {
-            var result = new ClipResult { FullyVisible = true };
-            List<Piece> run = null;
-            int first = -1, last = -1;
-
-            for (int i = 0; i < path.Segments.Count; i++)
-            {
-                var seg = path.Segments[i];
-                if (seg.Length <= 1e-12) continue; // 重複頂點不影響連續性
-                if (first < 0) first = i;
-                last = i;
-
-                var spans = seg.IsArc ? ClipArc(seg) : ClipLine(seg);
-                if (spans.Count != 1 || spans[0].Key != 0 || spans[0].Value != 1) result.FullyVisible = false;
-
-                bool continues = false;
-                foreach (var s in spans)
-                {
-                    if (run == null || s.Key != 0) result.Runs.Add(run = new List<Piece>());
-                    run.Add(new Piece(seg, i, s.Key, s.Value));
-                    continues = s.Value == 1;
-                }
-                if (!continues) run = null;
-            }
-
-            if (path.Closed && !result.FullyVisible && result.Runs.Count > 1) JoinAcrossStart(result, first, last);
-            return result;
-        }
-
-        /// <summary>封閉圖形的起點不是真正的斷點，將尾段與首段接回。</summary>
-        private static void JoinAcrossStart(ClipResult result, int first, int last)
-        {
-            var head = result.Runs[0];
-            var tail = result.Runs[result.Runs.Count - 1];
-            Piece h = head[0], t = tail[tail.Count - 1];
-            if (h.Index != first || h.T0 != 0 || t.Index != last || t.T1 != 1) return;
-
-            if (first == last) // 整圓：合成單一弧段，避免在 0 度多出假端點
-                tail[tail.Count - 1] = new Piece(t.Seg, t.Index, t.T0, 1 + h.T1);
-            else
-                tail.AddRange(head);
-            result.Runs.RemoveAt(0);
+            Pt[] c = Corners();
+            double best = double.MaxValue;
+            for (int i = 0; i < 4; i++)
+                best = Math.Min(best, p.DistanceXY(new Piece(Segment.Line(c[i], c[(i + 1) % 4]), 0, 0, 1).Closest(p)));
+            return best;
         }
 
         private List<KeyValuePair<double, double>> ClipLine(Segment s)

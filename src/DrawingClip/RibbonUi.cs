@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
@@ -9,7 +10,7 @@ using CadApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
 
 namespace DrawingClip
 {
-    /// <summary>功能區的 DrawingClip 索引標籤。不寫入使用者的 CUIx，只在外掛載入期間存在。</summary>
+    /// <summary>功能區的「剖面框」索引標籤。不寫入使用者的 CUIx，只在外掛載入期間存在。</summary>
     internal static class RibbonUi
     {
         private const string TabId = "DRAWINGCLIP_TAB";
@@ -70,35 +71,52 @@ namespace DrawingClip
 
         private static RibbonTab CreateTab()
         {
-            var source = new RibbonPanelSource { Title = "剖面窄帶顯示" };
-            source.Items.Add(Button("裁剪\n顯示", "DRAWINGCLIP", "clip", "選取平面圖物件，再框選要顯示的範圍；範圍外的部分暫時隱藏。"));
-            source.Items.Add(Button("調整\n範圍", "DRAWINGCLIPEDIT", "edit", "拖動畫面上的框，調整目前的顯示範圍。物件不必重選。"));
-            source.Items.Add(Button("還原\n顯示", "DRAWINGCLIPOFF", "off", "還原目前圖檔的完整顯示。"));
-            source.Items.Add(new RibbonSeparator());
-            source.Items.Add(Button("功能\n檢查", "DRAWINGCLIPTEST", "test", "在新的空白圖中建立測試圖形，並檢查外掛功能是否正常。"));
+            var source = new RibbonPanelSource { Title = "剖面框" };
+            source.Items.Add(Setup(new RibbonButton(), "新增\n剖面框", "DRAWINGCLIP", "clip", "選取平面圖物件，再框選要顯示的範圍；框外的部分暫時隱藏。一張圖可以有多個剖面框。"));
+            source.Items.Add(Setup(new RibbonButton(), "調整\n範圍", "DRAWINGCLIPEDIT", "edit", "拖動剖面框調整範圍，或按紅色叉叉刪除。也可以直接點圖面上的框線。"));
+            source.Items.Add(Setup(new RibbonButton(), "加入\n物件", "DRAWINGCLIPADD", "add", "有線條沒被裁掉時使用：選取它，加入剖面框。"));
 
-            var tab = new RibbonTab { Title = "DrawingClip", Id = TabId };
+            // 上半部直接還原選定的框；箭頭清單提供「全部還原」
+            var restore = new RibbonSplitButton { IsSplit = true, IsSynchronizedWithCurrentItem = false };
+            Setup(restore, "還原\n顯示", "DRAWINGCLIPREMOVE", "off", "還原選定的剖面框。按下方箭頭可全部還原。");
+            restore.Items.Add(Setup(new RibbonButton(), "還原選定的剖面框", "DRAWINGCLIPREMOVE", "off", "還原選定的剖面框。"));
+            restore.Items.Add(Setup(new RibbonButton(), "全部還原", "DRAWINGCLIPOFF", "off", "還原目前圖檔的所有剖面框。", "all"));
+            source.Items.Add(restore);
+
+            source.Items.Add(new RibbonSeparator());
+            source.Items.Add(Setup(new RibbonButton(), "功能\n檢查", "DRAWINGCLIPTEST", "test", "在新的空白圖中建立測試圖形，並檢查外掛功能是否正常。"));
+
+            var tab = new RibbonTab { Title = "剖面框", Id = TabId };
             tab.Panels.Add(new RibbonPanel { Source = source });
             return tab;
         }
 
-        private static RibbonButton Button(string text, string command, string icon, string help) => new RibbonButton
+        private static RibbonButton Setup(RibbonButton button, string text, string command, string icon, string help, string id = null)
         {
-            Id = "DRAWINGCLIP_" + icon,
-            Text = text,
-            ShowText = true,
-            ShowImage = true,
-            Size = RibbonItemSize.Large,
-            Orientation = Orientation.Vertical,
-            LargeImage = LoadIcon(icon + "32.png"),
-            Image = LoadIcon(icon + "16.png"),
-            ToolTip = new RibbonToolTip { Title = text.Replace("\n", ""), Content = help, Command = command, IsHelpEnabled = false },
-            CommandHandler = new RunCommand(command),
-        };
+            button.Id = "DRAWINGCLIP_" + (id ?? icon + text.Length);
+            button.Text = text;
+            button.ShowText = true;
+            button.ShowImage = true;
+            button.Size = RibbonItemSize.Large;
+            button.Orientation = Orientation.Vertical;
+            button.LargeImage = LoadIcon(icon, 32);
+            button.Image = LoadIcon(icon, 16);
+            button.ToolTip = new RibbonToolTip { Title = text.Replace("\n", ""), Content = help, Command = command, IsHelpEnabled = false };
+            button.CommandHandler = new RunCommand(command);
+            return button;
+        }
 
-        private static BitmapImage LoadIcon(string name)
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForSystem();
+
+        /// <summary>依螢幕縮放選用 1、1.5、2、3 倍的圖檔。圖檔內含對應 DPI，顯示大小不變但更清晰。</summary>
+        private static BitmapImage LoadIcon(string name, int size)
         {
-            using (Stream stream = typeof(RibbonUi).Assembly.GetManifestResourceStream("DrawingClip.Icons." + name))
+            double scale = 1;
+            try { scale = GetDpiForSystem() / 96.0; }
+            catch (EntryPointNotFoundException) { } // Windows 7/8
+            int pixels = scale <= 1 ? size : scale <= 1.5 ? size * 3 / 2 : scale <= 2 ? size * 2 : size * 3;
+            using (Stream stream = typeof(RibbonUi).Assembly.GetManifestResourceStream($"DrawingClip.Icons.{name}{size}_{pixels}.png"))
             {
                 var image = new BitmapImage();
                 image.BeginInit();
