@@ -245,9 +245,16 @@ namespace DrawingClip
             double g = Grip;
             short active = _dragging ? _hotColor : _hoverColor;
             Pt u = new Pt((c[1].X - c[0].X) / Result.Length, (c[1].Y - c[0].Y) / Result.Length), v = new Pt(-u.Y, u.X);
+            if (_paused && !_dragging) // 與靜態外框相同的虛線
+            {
+                draw.SubEntityTraits.Color = RangeFrame.PausedColor;
+                foreach (Pt[] dash in Result.Dashes()) draw.Geometry.WorldLine(EntityGeometry.ToPoint(dash[0]), EntityGeometry.ToPoint(dash[1]));
+            }
             for (int i = 0; i < 4; i++)
             {
-                draw.SubEntityTraits.Color = Handle == 8 || Handle == 4 + i ? active : RangeFrame.FrameColor;
+                bool lit = Handle == 8 || Handle == 4 + i;
+                if (_paused && !_dragging && !lit) continue;
+                draw.SubEntityTraits.Color = lit ? active : RangeFrame.FrameColor;
                 draw.Geometry.WorldLine(EntityGeometry.ToPoint(c[i]), EntityGeometry.ToPoint(c[(i + 1) % 4]));
             }
             // 整框拖過對邊時編號會對調，因此拖動中只標示游標處
