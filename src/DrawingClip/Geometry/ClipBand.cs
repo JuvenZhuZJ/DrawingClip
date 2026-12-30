@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+
+namespace DrawingClip.Geometry
+{
+    /// <summary>以剖切線為中心的矩形窄帶 (世界座標 XY 平面)。</summary>
+    internal sealed class ClipBand
+    {
+        private readonly double _ax, _ay, _ux, _uy, _length, _half;
+
+        public double Width => _half * 2;
+        /// <summary>邊界容差，隨座標大小調整，避免大座標的捨入誤差。</summary>
+        public double Tol { get; }
+
+        public ClipBand(Pt a, Pt b, double width)
+        {
+            _length = a.DistanceXY(b);
+            if (!(_length > 0)) throw new ArgumentException("剖切線長度必須大於零。");
+            if (!(width > 0)) throw new ArgumentException("寬度必須大於零。");
+            _ax = a.X; _ay = a.Y;
+            _ux = (b.X - a.X) / _length; _uy = (b.Y - a.Y) / _length;
+            _half = width / 2;
+            double max = Math.Max(Math.Max(Math.Abs(a.X), Math.Abs(a.Y)), Math.Max(Math.Abs(b.X), Math.Abs(b.Y)));
+            Tol = 1e-7 + 1e-11 * max;
+        }
+
+        private double U(Pt p) => (p.X - _ax) * _ux + (p.Y - _ay) * _uy;
+        private double V(Pt p) => (p.Y - _ay) * _ux - (p.X - _ax) * _uy;
+
+        public bool Contains(Pt p)
+        {
+            double u = U(p), v = V(p);
+            return u >= -Tol && u <= _length + Tol && Math.Abs(v) <= _half + Tol;
+        }
+
+        /// <summary>p 位於 path 上、但在窄帶外，也就是屬於被隱藏的部分。</summary>
+        public bool Hides(ClipPath path, Pt p)
+        {
+            if (Contains(p)) return false;
+            for (int i = 0; i < path.Segments.Count; i++)
+                if (p.DistanceXY(new Piece(path.Segments[i], i, 0, 1).Closest(p)) <= Tol * 100) return true;
+            return false;
+        }
+
+        public ClipResult Clip(ClipPath path)
+        {
+            var result = new ClipResult { FullyVisible = true };
+            List<Piece> run = null;
+            int first = -1, last = -1;
+
+            for (int i = 0; i < path.Segments.Count; i++)
+            {
+                var seg = path.Segments[i];
+                if (seg.Length <= 1e-12) continue; // 重複頂點不影響連續性
+                if (first < 0) first = i;
+                last = i;
+
+                var spans = seg.IsArc ? ClipArc(seg) : ClipLine(seg);
+                if (spans.Count != 1 || spans[0].Key != 0 || spans[0].Value != 1) result.FullyVisible = false;
+
+                bool continues = false;
+                foreach (var s in spans)
+                {
+                    if (run == null || s.Key != 0) result.Runs.Add(run = new List<Piece>());
+                    run.Add(new Piece(seg, i, s.Key, s.Value));
+                    continues = s.Value == 1;
+                }
+                if (!continues) run = null;
+            }
+
+            if (path.Closed && !result.FullyVisible && result.Runs.Count > 1) JoinAcrossStart(result, first, last);
+            return result;
+        }
+
+        /// <summary>封閉圖形的起點不是真正的斷點，將尾段與首段接回。</summary>
+        private static void JoinAcrossStart(ClipResult result, int first, int last)
+        {
+            var head = result.Runs[0];
+            var tail = result.Runs[result.Runs.Count - 1];
+            Piece h = head[0], t = tail[tail.Count - 1];
+            if (h.Index != first || h.T0 != 0 || t.Index != last || t.T1 != 1) return;
+
+            if (first == last) // 整圓：合成單一弧段，避免在 0 度多出假端點
+                tail[tail.Count - 1] = new Piece(t.Seg, t.Index, t.T0, 1 + h.T1);
+            else
+                tail.AddRange(head);
+            result.Runs.RemoveAt(0);
+        }
+
+        private List<KeyValuePair<double, double>> ClipLine(Segment s)
+        {
+            double t0 = 0, t1 = 1;
+            double u0 = U(s.A), v0 = V(s.A), du = U(s.B) - u0, dv = V(s.B) - v0;
+            var spans = new List<KeyValuePair<double, double>>(1);
+            if (Slab(u0, du, 0, _length, ref t0, ref t1) && Slab(v0, dv, -_half, _half, ref t0, ref t1)
+                && (t1 - t0) * s.Length > Tol)
+                spans.Add(new KeyValuePair<double, double>(t0, t1));
+            return spans;
+        }
+
+        /// <summary>Liang-Barsky：以 lo..hi 限制 p + t*d 的參數範圍。端點在容差內時保留 t = 0 / 1。</summary>
+        private bool Slab(double p, double d, double lo, double hi, ref double t0, ref double t1)
+        {
+            bool aIn = p >= lo - Tol && p <= hi + Tol, bIn = p + d >= lo - Tol && p + d <= hi + Tol;
+            if (aIn && bIn) return true;
+            if (d == 0) return false;
+            double a = (lo - p) / d, b = (hi - p) / d;
+            if (a > b) { double x = a; a = b; b = x; }
+            if (!aIn) t0 = Math.Max(t0, a);
+            if (!bIn) t1 = Math.Min(t1, b);
+            return t0 < t1;
+        }
+
+        private List<KeyValuePair<double, double>> ClipArc(Segment s)
+        {
+            // 以弧與四條邊界線的交點分段，再用各段中點判斷內外
+            var cuts = new List<double> { 0, 1 };
+            double axis = Math.Atan2(_uy, _ux), cu = U(s.Center), cv = V(s.Center);
+            AddCuts(cuts, s, axis, 0 - cu);
+            AddCuts(cuts, s, axis, _length - cu);
+            AddCuts(cuts, s, axis + Math.PI / 2, -_half - cv);
+            AddCuts(cuts, s, axis + Math.PI / 2, _half - cv);
+            cuts.Sort();
+
+            var spans = new List<KeyValuePair<double, double>>();
+            double start = -1, prev = 0;
+            for (int i = 1; i < cuts.Count; i++)
+            {
+                double t = cuts[i];
+                if ((t - prev) * s.Length <= Tol) // 太短的段併入相鄰段
+                {
+                    if (t == 1 && start >= 0) prev = 1;
+                    continue;
+                }
+                bool inside = Contains(s.PointAt((prev + t) / 2));
+                if (inside && start < 0) start = prev;
+                if (!inside && start >= 0) { spans.Add(new KeyValuePair<double, double>(start, prev)); start = -1; }
+                prev = t;
+            }
+            if (start >= 0) spans.Add(new KeyValuePair<double, double>(start, prev));
+            return spans;
+        }
+
+        private static void AddCuts(List<double> cuts, Segment s, double normalAngle, double distance)
+        {
+            double c = distance / s.Radius;
+            if (Math.Abs(c) > 1) return;
+            double a = Math.Acos(c);
+            foreach (double angle in new[] { normalAngle + a, normalAngle - a })
+            {
+                double t = s.ParamOfAngle(angle);
+                if (t > 0 && t < 1) cuts.Add(t);
+            }
+        }
+    }
+}

@@ -1,0 +1,186 @@
+using DrawingClip.Geometry;
+using Xunit;
+
+public class ClipTests
+{
+    static readonly ClipBand Band = new(new Pt(0, 0), new Pt(100, 0), 20); // x 0..100, y -10..10
+
+    static ClipPath Path(bool closed, params Segment[] s) { var p = new ClipPath { Closed = closed }; p.Segments.AddRange(s); return p; }
+    static ClipPath Line(double x0, double y0, double x1, double y1) => Path(false, Segment.Line(new(x0, y0), new(x1, y1)));
+    static void Near(double x, double y, Pt p) => Assert.True(p.DistanceXY(new Pt(x, y)) < 1e-6, $"expected ({x},{y}) got ({p.X},{p.Y})");
+
+    [Fact]
+    public void LineCrossingIsCutAndKeepsZ()
+    {
+        var r = Band.Clip(Path(false, Segment.Line(new(20, -50, 0), new(20, 50, 100))));
+        var p = Assert.Single(Assert.Single(r.Runs));
+        Near(20, -10, p.Start); Near(20, 10, p.End);
+        Assert.Equal(40, p.Start.Z, 6); Assert.Equal(60, p.End.Z, 6);
+        Assert.False(r.FullyVisible);
+    }
+
+    [Fact]
+    public void LengthOfBandIsLimitedByEndpoints()
+    {
+        var p = Band.Clip(Line(-30, 0, 130, 0)).Runs[0][0];
+        Near(0, 0, p.Start); Near(100, 0, p.End);
+    }
+
+    [Theory]
+    [InlineData(5, 5, 50, -5, 1, true)]
+    [InlineData(0, 10, 100, 10, 1, true)]     // 與邊界重合
+    [InlineData(0, 11, 100, 11, 0, false)]
+    [InlineData(20, 10, 20, 50, 0, false)]    // 只碰到邊界
+    [InlineData(-20, 0, 10, 40, 0, false)]    // 外框重疊但未進入
+    public void LineCases(double x0, double y0, double x1, double y1, int runs, bool full)
+    {
+        var r = Band.Clip(Line(x0, y0, x1, y1));
+        Assert.Equal(runs, r.Runs.Count); Assert.Equal(full, r.FullyVisible);
+    }
+
+    [Theory]
+    [InlineData(0, Math.PI)]
+    [InlineData(Math.PI, -Math.PI)] // 鏡射圓弧
+    public void ArcOverTheTop(double start, double sweep)
+    {
+        var r = Band.Clip(Path(false, Segment.Arc(new(50, -20), 25, start, sweep)));
+        var p = Assert.Single(Assert.Single(r.Runs));
+        double dx = Math.Sqrt(525), s = sweep > 0 ? 1 : -1;
+        Near(50 + s * dx, -10, p.Start); Near(50 - s * dx, -10, p.End);
+    }
+
+    [Fact]
+    public void ArcLeavingAndReturningGivesTwoRuns()
+    {
+        var r = Band.Clip(Path(false, Segment.Arc(new(50, 0), 20, 0, Math.PI)));
+        Assert.Equal(2, r.Runs.Count);
+    }
+
+    [Fact]
+    public void CircleDoesNotGetFalseEndpointAtZeroDegrees()
+    {
+        var r = Band.Clip(Path(true, Segment.Arc(new(50, 0), 20, 0, 2 * Math.PI)));
+        Assert.Equal(2, r.Runs.Count);
+        foreach (var run in r.Runs)
+        {
+            var p = Assert.Single(run);
+            Assert.Equal(10, Math.Abs(p.Start.Y), 6); Assert.Equal(10, Math.Abs(p.End.Y), 6);
+        }
+    }
+
+    [Fact]
+    public void CircleTangentToBoundaryStaysWhole()
+    {
+        var r = Band.Clip(Path(true, Segment.Arc(new(50, 0), 10, 0, 2 * Math.PI)));
+        Assert.True(r.FullyVisible);
+    }
+
+    [Theory]
+    [InlineData(1.0)] [InlineData(-1.0)] [InlineData(0.4)] [InlineData(-2.5)]
+    public void BulgeArcPassesThroughBothVertices(double b)
+    {
+        Pt a = new(3, 4), c = new(10, -2);
+        var s = Segment.Bulge(a, c, b);
+        Near(a.X, a.Y, s.OnCircle(s.AngleAt(0))); Near(c.X, c.Y, s.OnCircle(s.AngleAt(1)));
+        // 正 bulge 為逆時針：弧頂在行進方向右側；矢高 = |b| * 半弦
+        var m = s.PointAt(.5);
+        double cross = (c.X - a.X) * (m.Y - a.Y) - (c.Y - a.Y) * (m.X - a.X), chord = a.DistanceXY(c);
+        Assert.Equal(-b * chord / 2, cross / chord, 6);
+    }
+
+    [Fact]
+    public void PolylineWithArcIsOneContinuousRun()
+    {
+        var r = Band.Clip(Path(false, Segment.Line(new(85, -40), new(85, 0)),
+            Segment.Bulge(new(85, 0), new(95, 0), -1), Segment.Line(new(95, 0), new(95, -40))));
+        var run = Assert.Single(r.Runs);
+        Assert.Equal(3, run.Count);
+        Near(85, -10, run[0].Start); Near(90, 5, run[1].Seg.PointAt(.5)); Near(95, -10, run[2].End);
+    }
+
+    [Fact]
+    public void ClosedPolylineJoinsAcrossStartVertex()
+    {
+        Pt a = new(50, 0), b = new(70, 0), c = new(70, 50), d = new(50, 50);
+        var r = Band.Clip(Path(true, Segment.Line(a, b), Segment.Line(b, c), Segment.Line(c, d), Segment.Line(d, a)));
+        var run = Assert.Single(r.Runs);
+        Assert.Equal(new[] { 3, 0, 1 }, run.Select(p => p.Index));
+    }
+
+    static List<Pt> Snap(ClipPath path, SnapKind k, Pt pick, Pt last = default) => VisibleSnap.Find(Band, Band.Clip(path), k, pick, last, 0);
+
+    [Fact]
+    public void EndSnapsOnlyAtVisibleEnds()
+    {
+        var pts = Snap(Line(20, -50, 20, 0), SnapKind.End, new(20, -5));
+        Assert.Equal(2, pts.Count);
+        Near(20, -10, pts[0]); Near(20, 0, pts[1]);
+    }
+
+    [Fact]
+    public void HiddenMidpointAndCenterAreRejected()
+    {
+        Assert.Empty(Snap(Line(20, 0, 20, 100), SnapKind.Mid, new(20, 5)));
+        Assert.Single(Snap(Line(20, -50, 20, 50), SnapKind.Mid, new(20, 5)));
+        var arc = Path(false, Segment.Arc(new(50, -20), 25, 0, Math.PI));
+        Assert.Empty(Snap(arc, SnapKind.Center, new(50, 5)));
+        Near(50, 5, Assert.Single(Snap(arc, SnapKind.Quad, new(50, 5))));
+    }
+
+    [Fact]
+    public void PerpendicularAndTangentMustBeVisible()
+    {
+        Near(20, 3, Assert.Single(Snap(Line(20, -50, 20, 50), SnapKind.Perpendicular, new(20, 0), new(60, 3))));
+        Assert.Empty(Snap(Line(20, -50, 20, 50), SnapKind.Perpendicular, new(20, 0), new(60, 30)));
+        var c = Path(true, Segment.Arc(new(50, 0), 5, 0, 2 * Math.PI));
+        foreach (var p in Snap(c, SnapKind.Tangent, new(50, 5), new(80, 0)))
+            Assert.Equal(0, (p.X - 50) * (p.X - 80) + p.Y * p.Y, 6);
+    }
+
+    [Fact]
+    public void HidesOnlyPointsOnTheHiddenPart()
+    {
+        var l = Line(20, -50, 20, 50);
+        Assert.True(Band.Hides(l, new(20, 30)));
+        Assert.True(Band.Hides(l, new(20, 10.4)));
+        Assert.False(Band.Hides(l, new(20, 5)));
+        Assert.False(Band.Hides(l, new(40, 30)));  // 不在該物件上
+        Assert.False(Band.Hides(l, new(20, 80)));  // 延伸線上
+    }
+
+    /// <summary>隨機窄帶與圖形 (含大座標)：逐點取樣，和「點是否在矩形內」的直接判斷比對。</summary>
+    [Fact]
+    public void RandomPathsAgreeWithPointSampling()
+    {
+        var rnd = new Random(7);
+        double R(double a) => (rnd.NextDouble() * 2 - 1) * a;
+        for (int n = 0; n < 4000; n++)
+        {
+            double ox = n % 2 == 0 ? 0 : 2.5e6, oy = n % 2 == 0 ? 0 : -7e5;
+            Pt P() => new(ox + R(100), oy + R(100));
+            Pt a = P(), b = P();
+            double w = 1 + rnd.NextDouble() * 80;
+            var band = new ClipBand(a, b, w);
+            Segment s = (n % 4) switch
+            {
+                0 or 1 => Segment.Line(P(), P()),
+                2 => Segment.Arc(P(), 1 + rnd.NextDouble() * 80, R(7), rnd.Next(3) == 0 ? 2 * Math.PI : R(6)),
+                _ => Segment.Bulge(P(), P(), R(3)),
+            };
+            bool full = Math.Abs(s.Sweep) == 2 * Math.PI;
+            var clip = band.Clip(Path(full, s));
+            double len = a.DistanceXY(b), ux = (b.X - a.X) / len, uy = (b.Y - a.Y) / len;
+            for (int i = 0; i <= 100; i++)
+            {
+                double t = i / 100.0; var p = s.PointAt(t);
+                double u = (p.X - a.X) * ux + (p.Y - a.Y) * uy, v = (p.Y - a.Y) * ux - (p.X - a.X) * uy;
+                double margin = Math.Min(Math.Min(u, len - u), w / 2 - Math.Abs(v));
+                if (Math.Abs(margin) < 1e-4) continue;
+                bool shown = clip.Runs.SelectMany(q => q).Any(q => (t >= q.T0 && t <= q.T1) || (full && t + 1 >= q.T0 && t + 1 <= q.T1));
+                Assert.True(shown == margin > 0, $"case {n}, t={t}, margin={margin}");
+            }
+            foreach (var q in clip.Runs.SelectMany(q => q))
+            { Assert.True(band.Contains(q.Start)); Assert.True(band.Contains(q.End)); }
+        }
+    }
+}
