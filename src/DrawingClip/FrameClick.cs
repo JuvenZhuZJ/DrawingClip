@@ -22,6 +22,7 @@ namespace DrawingClip
         private static ClipFrame _hover, _pressed, _clicked;
         private static Document _hoverDocument;
         private static Commands.ScreenPoint _hoverScreen;
+        private static IntPtr _hoverWindow;
 
         // 供 DRAWINGCLIPINFO 找出點選無效的原因
         private static int _moves, _hovers, _hookClicks, _messageClicks, _doubleClicks;
@@ -76,6 +77,7 @@ namespace DrawingClip
                     _hovers++;
                     _hoverDocument = doc;
                     Commands.GetCursorPos(out _hoverScreen);
+                    _hoverWindow = WindowFromPoint(_hoverScreen);
                     e.AppendToolTipText(hover.Paused
                         ? Tr("此處有剖面框，目前暫時完整顯示。點一下，再點眼睛恢復裁剪", "Section frame, currently showing everything: click it, then the eye, to resume cropping")
                         : Tr("剖面框：點一下調整、暫時顯示或刪除", "Section frame: click to adjust, show everything or delete"));
@@ -138,10 +140,21 @@ namespace DrawingClip
 
                 _pressed = null;
                 if (doc == null || ClipRegistry.Get(doc) == null) return false;
-                bool idle = IsIdle(), located = TryLocate(doc, window, screen, out Pt p, out string detail);
-                if (idle) _pressed = (located ? Hit(doc, p) : null) ?? Hovered(doc, screen);
-                double distance = located ? ClipRegistry.Frames(doc).Min(f => f.Band.DistanceToEdge(p)) : -1;
-                _lastClick = $"frame={(_pressed != null ? "yes" : "no")} idle={idle} hover={_hover != null} located={located} distance={distance:0.###} view={RangeFrame.ViewHeight():0.###} {detail}";
+                // 掛鉤會收到整個執行緒的點擊，包括對話框和功能區。必須先確認點在圖面上，才能呼叫 AutoCAD 的視圖功能：
+                // 開新圖檔的對話框開啟時讀取視圖，會讓 AutoCAD 直接當掉，無法以 catch 攔下。
+                if (!IsWindowEnabled(CadApp.MainWindow.Handle)) return false;
+                bool child = IsChild(doc.Window.Handle, window);
+                if (!child && window != _hoverWindow) return false;
+                if (!IsIdle())
+                {
+                    _lastClick = "not idle";
+                    return false;
+                }
+                string detail = "";
+                double distance = -1;
+                if (child) _pressed = Locate(doc, window, screen, out distance, out detail);
+                if (_pressed == null) _pressed = Hovered(doc, screen);
+                _lastClick = $"frame={(_pressed != null ? "yes" : "no")} hover={_hover != null} child={child} distance={distance:0.###} view={RangeFrame.ViewHeight():0.###} {detail}";
                 return _pressed != null;
             }
             catch (System.Exception ex)
@@ -163,19 +176,28 @@ namespace DrawingClip
         private static ClipFrame Hovered(Document doc, Commands.ScreenPoint now) =>
             doc == _hoverDocument && Math.Abs(now.X - _hoverScreen.X) <= 5 && Math.Abs(now.Y - _hoverScreen.Y) <= 5 ? _hover : null;
 
-        private static bool TryLocate(Document doc, IntPtr window, Commands.ScreenPoint point, out Pt world, out string detail)
+        /// <summary>游標處的剖面框。window 必須在 doc 的圖面視窗內。</summary>
+        private static ClipFrame Locate(Document doc, IntPtr window, Commands.ScreenPoint point, out double distance, out string detail)
         {
-            world = default(Pt);
-            bool child = IsChild(doc.Window.Handle, window);
-            if (!GetClientRect(window, out Rect r) || !ScreenToClient(window, ref point)) { detail = "no window"; return false; }
+            distance = -1;
+            if (!GetClientRect(window, out Rect r) || !ScreenToClient(window, ref point)) { detail = "no window"; return null; }
             using (ViewTableRecord view = doc.Editor.GetCurrentView())
             {
-                detail = $"child={child} client={r.Right}x{r.Bottom} at {point.X},{point.Y} viewSize={view.Width:0.###}x{view.Height:0.###}";
-                if (!child || !view.ViewDirection.IsCodirectionalTo(Vector3d.ZAxis) || view.PerspectiveEnabled) return false;
-                return ViewMap.TryToWorld(point.X, point.Y, r.Right, r.Bottom,
+                detail = $"client={r.Right}x{r.Bottom} at {point.X},{point.Y} viewSize={view.Width:0.###}x{view.Height:0.###}";
+                if (!view.ViewDirection.IsCodirectionalTo(Vector3d.ZAxis) || view.PerspectiveEnabled) return null;
+                if (ViewMap.TryToWorld(point.X, point.Y, r.Right, r.Bottom,
                     new Pt(view.CenterPoint.X, view.CenterPoint.Y), view.Width, view.Height,
-                    EntityGeometry.ToPt(view.Target), view.ViewTwist, out world);
+                    EntityGeometry.ToPt(view.Target), view.ViewTwist, out Pt world))
+                {
+                    distance = ClipRegistry.Frames(doc).Min(f => f.Band.DistanceToEdge(world));
+                    return Hit(doc, world);
+                }
             }
+            // 視窗與視圖比例不符 (例如分割視埠) 時，由 AutoCAD 換算
+            Pt p = EntityGeometry.ToPt(doc.Editor.PointToWorld(new System.Drawing.Point(point.X, point.Y)));
+            distance = ClipRegistry.Frames(doc).Min(f => f.Band.DistanceToEdge(p));
+            detail += " (converted by AutoCAD)";
+            return Hit(doc, p);
         }
 
         private delegate IntPtr HookCallback(int code, IntPtr wParam, IntPtr lParam);
@@ -205,6 +227,12 @@ namespace DrawingClip
 
         [DllImport("user32.dll")]
         private static extern bool ScreenToClient(IntPtr window, ref Commands.ScreenPoint point);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowEnabled(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr WindowFromPoint(Commands.ScreenPoint point);
 
         [DllImport("user32.dll")]
         private static extern bool IsChild(IntPtr parent, IntPtr window);
