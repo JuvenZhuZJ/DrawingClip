@@ -188,7 +188,7 @@ namespace DrawingClip
                 try
                 {
                     doc.Editor.PointFilter -= HiddenSnapFilter.OnPointFilter;
-                    doc.Editor.PointFilter -= FrameClick.OnPointFilter;
+                    doc.Editor.PointMonitor -= FrameClick.OnPointMonitor;
                 }
                 catch (System.Exception) { } // 圖檔關閉中，編輯器可能已不存在
             }
@@ -196,7 +196,7 @@ namespace DrawingClip
             {
                 Sessions[doc] = new ClipSession(frames, suspended, editing, old);
                 doc.Editor.PointFilter += HiddenSnapFilter.OnPointFilter;
-                doc.Editor.PointFilter += FrameClick.OnPointFilter;
+                doc.Editor.PointMonitor += FrameClick.OnPointMonitor;
             }
             Rebuild();
         }

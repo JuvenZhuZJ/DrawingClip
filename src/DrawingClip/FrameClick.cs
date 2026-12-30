@@ -1,7 +1,10 @@
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
 using DrawingClip.Geometry;
 using CadApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
 
@@ -10,6 +13,7 @@ namespace DrawingClip
     /// <summary>
     /// 沒有執行指令時，直接點圖面上的剖面框邊線就進入調整 (含紅色叉叉刪除)。
     /// 框是暫時圖形，AutoCAD 無法選取，因此自行比對游標位置並攔截該次點擊。
+    /// 位置有兩個來源：點擊當下由視圖換算；換算不適用時 (例如多個視埠) 採用游標移動時記下的框。
     /// </summary>
     internal static class FrameClick
     {
@@ -26,21 +30,19 @@ namespace DrawingClip
             return frame;
         }
 
-        public static void OnPointFilter(object sender, PointFilterEventArgs e)
+        // 必須用 PointMonitor：PointFilter 只在指令要求輸入點時才可靠，閒置時不一定觸發
+        public static void OnPointMonitor(object sender, PointMonitorEventArgs e)
         {
             try
             {
                 _hover = null;
                 Document doc = e.Context.Document;
-                if (doc == null || !doc.Editor.IsQuiescent) return;
-                Pt p = EntityGeometry.ToPt(e.Context.RawPoint);
-                ClipFrame nearest = ClipRegistry.Frames(doc).OrderBy(f => f.Band.DistanceToEdge(p)).FirstOrDefault();
-                if (nearest == null || nearest.Band.DistanceToEdge(p) > RangeFrame.ViewHeight() * 0.008) return;
-
-                _hover = nearest;
+                if (doc == null || !IsIdle()) return;
+                _hover = Hit(doc, EntityGeometry.ToPt(e.Context.RawPoint));
+                if (_hover == null) return;
                 _hoverDocument = doc;
                 Commands.GetCursorPos(out _hoverScreen);
-                e.Result.ToolTipText = "剖面框：點一下調整或刪除";
+                e.AppendToolTipText("剖面框：點一下調整或刪除");
             }
             catch (System.Exception) { _hover = null; }
         }
@@ -56,22 +58,61 @@ namespace DrawingClip
                     e.Handled = true;
                     return;
                 }
-                if (message != LeftDown || _hover == null) return;
+                if (message != LeftDown) return;
                 _swallowUp = false;
 
-                // 游標必須仍在剛才比對的位置，避免攔到功能區或其他視窗的點擊
-                Commands.GetCursorPos(out Commands.ScreenPoint now);
                 Document doc = CadApp.DocumentManager.MdiActiveDocument;
-                if (doc == null || doc != _hoverDocument || !doc.Editor.IsQuiescent
-                    || Math.Abs(now.X - _hoverScreen.X) > 3 || Math.Abs(now.Y - _hoverScreen.Y) > 3) return;
+                if (doc == null || ClipRegistry.Get(doc) == null || !IsIdle()) return;
+                ClipFrame frame = TryLocate(doc, e.Message.hwnd, e.Message.lParam, out Pt p) ? Hit(doc, p) : Hovered(doc);
+                if (frame == null) return;
 
-                _clicked = _hover;
+                _clicked = frame;
                 _hover = null;
                 _swallowUp = true;
                 e.Handled = true;
-                doc.SendStringToExecute("_.DRAWINGCLIPEDIT ", true, false, false);
+                // 先取消未完成的框選或夾點，再執行指令
+                doc.SendStringToExecute("\x03\x03_.DRAWINGCLIPEDIT ", true, false, false);
             }
             catch (System.Exception) { _hover = null; }
         }
+
+        private static bool IsIdle() => Convert.ToInt32(CadApp.GetSystemVariable("CMDACTIVE")) == 0;
+
+        private static ClipFrame Hit(Document doc, Pt p)
+        {
+            ClipFrame nearest = ClipRegistry.Frames(doc).OrderBy(f => f.Band.DistanceToEdge(p)).FirstOrDefault();
+            return nearest != null && nearest.Band.DistanceToEdge(p) <= RangeFrame.ViewHeight() * 0.01 ? nearest : null;
+        }
+
+        /// <summary>游標仍在先前記下的位置時才採用，避免攔到功能區或其他視窗的點擊。</summary>
+        private static ClipFrame Hovered(Document doc)
+        {
+            Commands.GetCursorPos(out Commands.ScreenPoint now);
+            return doc == _hoverDocument && Math.Abs(now.X - _hoverScreen.X) <= 5 && Math.Abs(now.Y - _hoverScreen.Y) <= 5
+                ? _hover : null;
+        }
+
+        private static bool TryLocate(Document doc, IntPtr window, IntPtr position, out Pt world)
+        {
+            world = default(Pt);
+            if (!IsChild(doc.Window.Handle, window) || !GetClientRect(window, out Rect r)) return false;
+            long packed = position.ToInt64();
+            using (ViewTableRecord view = doc.Editor.GetCurrentView())
+            {
+                if (!view.ViewDirection.IsCodirectionalTo(Vector3d.ZAxis) || view.PerspectiveEnabled) return false;
+                return ViewMap.TryToWorld((short)(packed & 0xFFFF), (short)((packed >> 16) & 0xFFFF), r.Right, r.Bottom,
+                    new Pt(view.CenterPoint.X, view.CenterPoint.Y), view.Width, view.Height,
+                    EntityGeometry.ToPt(view.Target), view.ViewTwist, out world);
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetClientRect(IntPtr window, out Rect rect);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsChild(IntPtr parent, IntPtr window);
     }
 }

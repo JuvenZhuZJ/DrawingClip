@@ -177,6 +177,20 @@ public class ClipTests
     }
 
     [Fact]
+    public void ScreenToWorld()
+    {
+        Pt At(double x, double y, double twist = 0)
+        {
+            Assert.True(ViewMap.TryToWorld(x, y, 2000, 1000, new(10, 20), 400, 200, new(1000, 0), twist, out Pt p));
+            return p;
+        }
+        Near(1010, 20, At(1000, 500)); Near(810, 120, At(0, 0)); Near(1210, -80, At(2000, 1000));
+        // 視圖扭轉 90 度：世界 +X 在螢幕上朝上
+        Near(1020, -10, At(1000, 500, Math.PI / 2)); Near(1120, -10, At(1000, 0, Math.PI / 2));
+        Assert.False(ViewMap.TryToWorld(0, 0, 1000, 1000, new(0, 0), 400, 200, new(0, 0), 0, out _));
+    }
+
+    [Fact]
     public void FrameDrag()
     {
         Pt o = default;
