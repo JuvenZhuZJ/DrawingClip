@@ -108,6 +108,27 @@ namespace DrawingClip.Geometry
             return handle;
         }
 
+        /// <summary>沿一條邊翻到另一側；大小不變。edge 0-3 依序為下、右、上、左 (框的局部方向)。</summary>
+        public ClipBand Flip(int edge)
+        {
+            double du = edge == 1 ? _length : edge == 3 ? -_length : 0, dv = edge == 0 ? -Width : edge == 2 ? Width : 0;
+            return new ClipBand(At(du, dv), At(_length + du, dv), Width);
+        }
+
+        /// <summary>最靠近 p 的邊。</summary>
+        public int NearestEdge(Pt p)
+        {
+            Pt[] c = Corners();
+            int best = 0;
+            double distance = double.MaxValue;
+            for (int i = 0; i < 4; i++)
+            {
+                double d = p.DistanceXY(new Piece(Segment.Line(c[i], c[(i + 1) % 4]), 0, 0, 1).Closest(p));
+                if (d < distance) { distance = d; best = i; }
+            }
+            return best;
+        }
+
         /// <summary>拖動後的新範圍；長或寬變成零時傳回 null。角和邊會對齊到 to，框內則依位移移動。</summary>
         public ClipBand Drag(int handle, Pt from, Pt to)
         {

@@ -128,6 +128,25 @@ namespace DrawingClip
                 : $"\n剖面框範圍 {band.Length:0.###} × {band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。");
         }
 
+        /// <summary>將剖面框沿點選的邊翻到另一側，物件不變。</summary>
+        [CommandMethod("DRAWINGCLIPFLIP", Flags)]
+        public static void Flip()
+        {
+            Document doc = CadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null || !CheckSpace(doc)) return;
+            Editor ed = doc.Editor;
+            IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
+            ClipFrame frame = PickFrame(ed, frames, "反轉");
+            if (frame == null) return;
+            PromptPointResult r = ed.GetPoint("\n往哪一側翻？點選該側的框邊: ");
+            if (r.Status != PromptStatus.OK) return;
+
+            int edge = frame.Band.NearestEdge(EntityGeometry.ToPt(r.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
+            ClipRegistry.Set(doc, frames.Select(f => f == frame ? new ClipFrame(f.Band.Flip(edge), f.Ids) : f).ToArray());
+            double seconds = Regen(doc);
+            ed.WriteMessage($"\n剖面框已翻到另一側 (更新畫面 {seconds:0.0} 秒)。再點一次相對的邊可翻回。");
+        }
+
         /// <summary>將漏選的物件加入剖面框；已在裁剪中的物件則說明狀態，方便找出沒被裁掉的原因。</summary>
         [CommandMethod("DRAWINGCLIPADD", Flags)]
         public static void Add()
@@ -272,6 +291,11 @@ namespace DrawingClip
                 {
                     delete = true;
                     return null;
+                }
+                if (pick.Handle >= RangeJig.FlipHandle)
+                {
+                    band = band.Flip(pick.Handle - RangeJig.FlipHandle);
+                    continue;
                 }
                 GetCursorPos(out ScreenPoint down);
                 beforeDrag?.Invoke();

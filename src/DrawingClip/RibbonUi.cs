@@ -74,6 +74,7 @@ namespace DrawingClip
             var source = new RibbonPanelSource { Title = "剖面框" };
             source.Items.Add(Setup(new RibbonButton(), "新增\n剖面框", "DRAWINGCLIP", "clip", "選取平面圖物件，再框選要顯示的範圍；框外的部分暫時隱藏。一張圖可以有多個剖面框。"));
             source.Items.Add(Setup(new RibbonButton(), "調整\n範圍", "DRAWINGCLIPEDIT", "edit", "拖動剖面框調整範圍，或按紅色叉叉刪除。也可以直接點圖面上的框線。"));
+            source.Items.Add(Setup(new RibbonButton(), "反轉", "DRAWINGCLIPFLIP", "flip", "將剖面框沿點選的邊翻到另一側，裁剪的物件不變。"));
             source.Items.Add(Setup(new RibbonButton(), "加入\n物件", "DRAWINGCLIPADD", "add", "有線條沒被裁掉時使用：選取它，加入剖面框。"));
 
             // 上半部直接還原選定的框；箭頭清單提供「全部還原」
@@ -85,6 +86,7 @@ namespace DrawingClip
 
             source.Items.Add(new RibbonSeparator());
             source.Items.Add(Setup(new RibbonButton(), "功能\n檢查", "DRAWINGCLIPTEST", "test", "在新的空白圖中建立測試圖形，並檢查外掛功能是否正常。"));
+            source.Items.Add(Setup(new RibbonButton(), "檢查\n更新", "DRAWINGCLIPUPDATE", "update", "檢查是否有新版本；下載後關閉 AutoCAD 即自動安裝。"));
 
             var tab = new RibbonTab { Title = "剖面框", Id = TabId };
             tab.Panels.Add(new RibbonPanel { Source = source });

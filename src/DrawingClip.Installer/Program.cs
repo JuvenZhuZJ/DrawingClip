@@ -8,11 +8,11 @@ namespace DrawingClip.Installer
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new SetupForm());
+            Application.Run(new SetupForm(args.Length > 0 && args[0] == "/update"));
         }
     }
 
@@ -22,7 +22,7 @@ namespace DrawingClip.Installer
         private readonly Button _install = new Button();
         private readonly Button _remove = new Button();
 
-        public SetupForm()
+        public SetupForm(bool update)
         {
             Text = "DrawingClip 安裝程式";
             Font = new Font("Microsoft JhengHei UI", 10F);
@@ -72,6 +72,26 @@ namespace DrawingClip.Installer
             AcceptButton = _install;
             _status.Text = Describe();
             RefreshButtons();
+            if (update) WaitAndInstall();
+        }
+
+        /// <summary>由外掛的「檢查更新」啟動：等 AutoCAD 關閉後自動安裝。</summary>
+        private void WaitAndInstall()
+        {
+            _install.Enabled = _remove.Enabled = false;
+            _install.Text = "等待 AutoCAD 關閉…";
+            _status.Text = "新版本已準備好。\n\n請存檔並關閉所有 AutoCAD 視窗，更新會自動安裝。\n關閉這個視窗則取消更新。";
+            var timer = new Timer { Interval = 1000 };
+            timer.Tick += (s, e) =>
+            {
+                if (Setup.IsAutoCadRunning) return;
+                timer.Stop();
+                timer.Dispose();
+                _install.Enabled = true;
+                Run(Setup.Install, "更新完成！\n\n請重新開啟 AutoCAD。");
+                Activate();
+            };
+            timer.Start();
         }
 
         private static string Describe()

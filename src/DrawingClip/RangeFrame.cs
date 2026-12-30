@@ -62,6 +62,8 @@ namespace DrawingClip
         private readonly bool _dragging, _releaseDrops, _canDelete;
         /// <summary>框右上角外側的紅色叉叉。</summary>
         public const int DeleteHandle = 9;
+        /// <summary>FlipHandle + 0..3：各邊外側的綠色箭頭，翻到該側。</summary>
+        public const int FlipHandle = 10;
         private readonly Pt _from;
         private Point3d _cursor;
 
@@ -119,8 +121,20 @@ namespace DrawingClip
             return new Pt(corner.X + (corner.X - center.X) / d * offset, corner.Y + (corner.Y - center.Y) / d * offset);
         }
 
+        private Pt FlipPoint(int edge, double extra = 0)
+        {
+            Pt middle = _start.HandlePoint(4 + edge), center = _start.HandlePoint(8);
+            double d = middle.DistanceXY(center), offset = RangeFrame.ViewHeight() * 0.065 + extra;
+            return new Pt(middle.X + (middle.X - center.X) / d * offset, middle.Y + (middle.Y - center.Y) / d * offset);
+        }
+
         private int Grab(Pt p, out Pt magnet)
         {
+            for (int i = 0; i < 4; i++)
+            {
+                magnet = FlipPoint(i);
+                if (p.DistanceXY(magnet) <= RangeFrame.ViewHeight() * 0.02) return FlipHandle + i;
+            }
             if (_canDelete)
             {
                 magnet = DeletePoint();
@@ -145,8 +159,8 @@ namespace DrawingClip
             var options = new JigPromptPointOptions(_dragging
                 ? "\n移到新位置 (可使用目前開啟的物件鎖點)，點一下放下: "
                 : (_canDelete
-                    ? "\n點藍色方塊調整、框內移動、紅色叉叉刪除，按 Enter 完成: "
-                    : "\n靠近藍色方塊，變紅後點一下選取 (框內可移動整個框)，按 Enter 完成: "))
+                    ? "\n點藍色方塊調整、框內移動、綠色箭頭翻到另一側、紅色叉叉刪除，按 Enter 完成: "
+                    : "\n靠近藍色方塊，變紅後點一下選取 (框內可移動整個框，綠色箭頭翻到另一側)，按 Enter 完成: "))
             {
                 UserInputControls = UserInputControls.Accept3dCoordinates
                     | (_dragging ? 0 : UserInputControls.NullResponseAccepted)
@@ -183,9 +197,18 @@ namespace DrawingClip
             for (int i = 0; i < 9; i++)
                 if (_dragging || i != Handle) Square(draw, Result.HandlePoint(i), size, HandleColor);
             if (_dragging) Square(draw, Handle == 8 ? Result.HandlePoint(8) : Cursor, size * 1.6, HotColor);
-            else if (Handle >= 0 && Handle != DeleteHandle) Square(draw, Result.HandlePoint(Handle), size * 1.6, HotColor);
+            else if (Handle >= 0 && Handle < DeleteHandle) Square(draw, Result.HandlePoint(Handle), size * 1.6, HotColor);
+            if (!_dragging)
+                for (int i = 0; i < 4; i++) DrawFlip(draw, i, size * (Handle == FlipHandle + i ? 2.4 : 1.6));
             if (_canDelete) DrawDelete(draw, DeletePoint(), size * (Handle == DeleteHandle ? 2.2 : 1.6));
             return true;
+        }
+
+        private void DrawFlip(WorldDraw draw, int edge, double h)
+        {
+            Pt tip = FlipPoint(edge, h), back = FlipPoint(edge, -h);
+            double nx = -(tip.Y - back.Y) / 2, ny = (tip.X - back.X) / 2;
+            Fill(draw, Handle == FlipHandle + edge ? HotColor : (short)3, tip, new Pt(back.X + nx, back.Y + ny), new Pt(back.X - nx, back.Y - ny));
         }
 
         private static void DrawDelete(WorldDraw draw, Pt p, double h)

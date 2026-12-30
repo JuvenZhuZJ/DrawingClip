@@ -47,12 +47,22 @@ def add(i):
     i.cut(22.5, 22.5, 9.8); i.dot(GREEN, 22.5, 22.5, 8.4)
     i.line(WHITE, [(22.5, 18), (22.5, 27)], 2.4); i.line(WHITE, [(18, 22.5), (27, 22.5)], 2.4)
 
+def flip(i):  # 沿中間的剖切線翻到另一側
+    i.box(None, 3, 2.5, 29, 12, 0.5, GREY[:3] + (150,), 2.2)
+    i.line(ORANGE, [(1.5, 16), (30.5, 16)], 2.2)
+    i.box(BLUE[:3] + (70,), 3, 20, 29, 29.5, 0.5, BLUE, 2.4)
+    i.line(GREEN, [(16, 6), (16, 20)], 3.2); i.poly(GREEN, [(9.5, 18.5), (22.5, 18.5), (16, 27)])
+
+def update(i):  # 下載
+    i.line(BLUE, [(16, 3.5), (16, 15)], 4); i.poly(BLUE, [(7.5, 13), (24.5, 13), (16, 22.5)])
+    i.line(ORANGE, [(4, 20), (4, 28), (28, 28), (28, 20)], 3)
+
 def test(i):
     i.dot(GREEN, 16, 16, 14); i.line(WHITE, [(9.5, 16.5), (14.2, 21.2), (22.8, 11.4)], 3.4)
 
 if __name__ == "__main__":
     for old in OUT.glob("*.png"): old.unlink()
-    for draw in (clip, edit, add, off, test):
+    for draw in (clip, edit, flip, add, off, test, update):
         i = Icon(); draw(i)
         for size in (16, 32):
             for k in (1, 1.5, 2, 3):

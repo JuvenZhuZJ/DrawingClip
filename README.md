@@ -14,6 +14,7 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 
 - 游標靠近藍色方塊會吸附並變紅，點一下選取、移動、再點一下放下；也可按住拖動。
 - 中央方塊或框內用來移動整個框。
+- 點邊外側的綠色箭頭，將框翻到那一側，大小和物件不變。
 - 點紅色叉叉刪除這個剖面框。
 - 按 Enter 完成，按 Esc 取消。
 
@@ -23,10 +24,12 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 |---|---|---|
 | 新增剖面框 | `DRAWINGCLIP` | 選取物件並框選範圍。選取時直接按 Enter，沿用上一個框的物件。第一個角點提示輸入 `L`，改用剖切線兩端點加總寬度，適合斜的剖切線。 |
 | 調整範圍 | `DRAWINGCLIPEDIT` | 調整或刪除剖面框；有多個時先點選一個。 |
+| 反轉 | `DRAWINGCLIPFLIP` | 點選一條框邊，將剖面框翻到該邊的另一側。 |
 | 加入物件 | `DRAWINGCLIPADD` | 有物件沒被裁掉時：選取它，加入剖面框。若它已在裁剪中，會列出圖元資訊和繪製狀態供除錯。 |
 | 還原顯示 | `DRAWINGCLIPREMOVE` | 還原選定的剖面框。 |
 | 還原顯示 ▾ 全部還原 | `DRAWINGCLIPOFF` | 還原目前圖檔的所有剖面框。 |
 | 功能檢查 | `DRAWINGCLIPTEST` | 僅限空白圖。建立驗收圖形，用 AutoCAD 的鎖點和選取功能逐項檢查。 |
+| 檢查更新 | `DRAWINGCLIPUPDATE` | 從 GitHub 檢查新版本，下載並核對後，等 AutoCAD 關閉即自動安裝。 |
 
 同一物件屬於多個剖面框時，每個框內的部分都會顯示。
 
@@ -49,7 +52,7 @@ dotnet test tests/DrawingClip.Tests
 | 2025–2026 | `net8.0-windows` | .NET 8 SDK 以上 |
 | 2027 | `net10.0-windows` | .NET 10 SDK (較舊的 SDK 會自動略過此版本) |
 
-結果是 `dist/DrawingClipSetup.exe`，單一檔案內含所有版本。發布新版時，請複製到 `download/` 並提交。未安裝 .NET 10 SDK 時，做出的安裝程式不含 AutoCAD 2027 版本。
+結果是 `dist/DrawingClipSetup.exe`，單一檔案內含所有版本。發布新版時，將它複製到 `download/`，並更新 `download/version.txt` (第一行版本、第二行安裝檔 SHA-256、其餘為更新說明)，再提交到預設分支；各電腦的「檢查更新」即可取得。儲存庫必須維持公開，否則檢查更新會失敗。未安裝 .NET 10 SDK 時，做出的安裝程式不含 AutoCAD 2027 版本。
 
 ## 安裝
 
@@ -59,7 +62,7 @@ dotnet test tests/DrawingClip.Tests
 - 安裝程式沒有數位簽章。Windows 若顯示「已保護您的電腦」，按「其他資訊」→「仍要執行」。
 - AutoCAD 若詢問是否載入 `DrawingClip.dll`，選「永遠載入」。
 - 看不到功能區時，輸入 `RIBBON` 開啟。
-- 更新：執行新版安裝程式。移除：執行安裝程式並按「移除」。
+- 更新：按功能區的「檢查更新」。移除：執行安裝程式並按「移除」。
 - 只安裝給目前登入的 Windows 使用者；每位同事各執行一次。AutoCAD LT 不支援 .NET 外掛。
 
 手動載入 (除錯用)：執行 `NETLOAD`，選取 `dist\DrawingClip.bundle\Contents\<對應版本>\DrawingClip.dll`。

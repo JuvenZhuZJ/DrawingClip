@@ -154,6 +154,29 @@ public class ClipTests
     }
 
     [Fact]
+    public void FlipMovesToTheOtherSideOfAnEdge()
+    {
+        Box(Band.Flip(0), 0, -30, 100, -10); Box(Band.Flip(1), 100, -10, 200, 10);
+        Box(Band.Flip(2), 0, 10, 100, 30); Box(Band.Flip(3), -100, -10, 0, 10);
+        Box(Band.Flip(2).Flip(0), 0, -10, 100, 10);
+        var d = new ClipBand(new(0, 0), new(100, 100), 20); // 斜框：共用的邊不動
+        Near(d.Corners()[3].X, d.Corners()[3].Y, d.Flip(2).Corners()[0]); Near(d.Corners()[2].X, d.Corners()[2].Y, d.Flip(2).Corners()[1]);
+        Assert.Equal(new[] { 0, 1, 2, 3 }, new Pt[] { new(50, -40), new(130, 0), new(50, 9), new(1, 0) }.Select(Band.NearestEdge));
+    }
+
+    [Fact]
+    public void UpdateInfoParsing()
+    {
+        string hash = new('A', 64);
+        var u = DrawingClip.Update.UpdateInfo.Parse($"1.10.0\r\n{hash}\r\n第一行\r\n第二行\r\n");
+        Assert.True(u.Version > DrawingClip.Update.UpdateInfo.Normalize(new Version(1, 9, 0, 0)));
+        Assert.Equal(DrawingClip.Update.UpdateInfo.Normalize(new Version(1, 10, 0, 0)), u.Version);
+        Assert.Equal(new string('a', 64), u.Sha256); Assert.Equal("第一行\n第二行", u.Notes);
+        foreach (var bad in new[] { "", "<html>404</html>", "1.2.3\nxyz", "abc\n" + hash })
+            Assert.Throws<InvalidDataException>(() => DrawingClip.Update.UpdateInfo.Parse(bad));
+    }
+
+    [Fact]
     public void FrameDrag()
     {
         Pt o = default;
