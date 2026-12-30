@@ -1,5 +1,7 @@
 # DrawingClip
 
+**[下載安裝程式 DrawingClipSetup.exe](https://github.com/JuvenZhuZJ/DrawingClip/raw/claude/intelligent-volta-dj3xqs/download/DrawingClipSetup.exe)** (AutoCAD 2019–2027)
+
 AutoCAD 外掛：在模型空間畫剖面時，暫時只顯示平面圖在剖切線附近的一條窄帶。原圖元完全不變，剖面、標註和其他圖照常顯示。
 
 > **驗證狀態**：AutoCAD 2019–2027 的各版本都已編譯通過，幾何運算有自動測試，安裝程式已在 Linux 的 Mono 上測過。但開發環境沒有 AutoCAD，**外掛尚未在 AutoCAD 內實際執行過**。正式使用前，請先在空白圖執行 `DRAWINGCLIPTEST`，再做下方的手動驗收。
@@ -33,7 +35,7 @@ dotnet test tests/DrawingClip.Tests
 | 2025–2026 | `net8.0-windows` | .NET 8 SDK 以上 |
 | 2027 | `net10.0-windows` | .NET 10 SDK (較舊的 SDK 會自動略過此版本) |
 
-結果是 `dist/DrawingClipSetup.exe`，單一檔案內含所有版本。未安裝 .NET 10 SDK 時，做出的安裝程式不含 AutoCAD 2027 版本。
+結果是 `dist/DrawingClipSetup.exe`，單一檔案內含所有版本。發布新版時，請複製到 `download/` 並提交。未安裝 .NET 10 SDK 時，做出的安裝程式不含 AutoCAD 2027 版本。
 
 ## 安裝
 
