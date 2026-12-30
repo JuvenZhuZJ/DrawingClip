@@ -28,6 +28,7 @@ namespace DrawingClip
             try
             {
                 var entity = (Entity)drawable;
+                Redraw.Seen(entity.ObjectId, wd);
                 if (!ClipRegistry.TryGet(entity, out ClipSession session, out ClipRegion region)) return base.WorldDraw(drawable, wd);
                 if (entity is Line line)
                 {

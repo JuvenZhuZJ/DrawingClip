@@ -89,7 +89,7 @@ namespace DrawingClip
                 var doc = (Document)sender;
                 bool changed = Restore(doc);
                 changed |= FrameFollow.Update(doc); // 取回的框可能是物件移動前的位置
-                if (changed) doc.Editor.Regen();
+                if (changed) Commands.Regen(doc, inCommand: false);
             }
             catch (System.Exception ex) { _lastError = ex.Message; } // 不影響使用者的指令
         }

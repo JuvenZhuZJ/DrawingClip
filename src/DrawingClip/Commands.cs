@@ -310,7 +310,7 @@ namespace DrawingClip
             if (doc == null) return;
             ClipSession session = ClipRegistry.Get(doc);
             doc.Editor.WriteMessage($"\nDrawingClip {typeof(Commands).Assembly.GetName().Version}, AutoCAD {CadApp.Version}, frames={session?.Frames.Count ?? 0} paused={session?.Frames.Count(f => f.Paused)}"
-                + $" viewports={ActiveViewportCount(doc.Database)}\n  {FrameClick.Report()}\n  {FrameHistory.Report(doc)}\n  last box: cropped={_alreadyCropped} {_lastBox}\n  last frame timing: {_lastTiming}");
+                + $" viewports={ActiveViewportCount(doc.Database)}\n  {FrameClick.Report()}\n  {FrameHistory.Report(doc)}\n  last box: cropped={_alreadyCropped} {_lastBox}\n  last frame timing: {_lastTiming}\n  {Redraw.Report()}");
         }
 
         private static bool CheckSpace(Document doc)
@@ -476,20 +476,20 @@ namespace DrawingClip
         [DllImport("user32.dll")]
         internal static extern bool GetCursorPos(out ScreenPoint point);
 
-        /// <summary>重生畫面。不把圖元開啟為寫入，因此不影響 DBMOD 與復原紀錄。</summary>
+        /// <summary>更新畫面：只重畫有變的物件，不行時才重生整張圖 (見 <see cref="Redraw"/>)。</summary>
         /// <returns>花費秒數。</returns>
-        internal static double Regen(Document doc)
+        internal static double Regen(Document doc, bool inCommand = true)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            RegenViewports(doc);
+            Redraw.Update(doc, inCommand, () => RegenViewports(doc, inCommand));
             return watch.Elapsed.TotalSeconds;
         }
 
-        private static void RegenViewports(Document doc)
+        private static void RegenViewports(Document doc, bool inCommand)
         {
             try
             {
-                if (ActiveViewportCount(doc.Database) > 1)
+                if (inCommand && ActiveViewportCount(doc.Database) > 1)
                 {
                     doc.Editor.Command("_.REGENALL");
                     return;

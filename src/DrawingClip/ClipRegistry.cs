@@ -307,6 +307,7 @@ namespace DrawingClip
         private static void OnDocumentToBeDestroyed(object sender, DocumentCollectionEventArgs e)
         {
             if (Sessions.ContainsKey(e.Document)) Clear(e.Document);
+            Redraw.Forget(e.Document);
         }
     }
 }

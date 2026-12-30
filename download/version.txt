@@ -1,11 +1,7 @@
-1.14.0
-c361e47d9bb5929e4995a7f2ad70fb01ab4e12bc623ff33acc15bf783929f040
-- 減少更新畫面時的計算，尤其是含屬性的圖塊和頂點多的聚合線
+1.15.0
+25ca75099273786113cc9d220bd50fa2468077de2374d661125809eac0b889f5
+- 新增、隱藏、顯示、刪除剖面框，以及剖面框跟著物件移動時，盡可能只重畫有變的物件，不再重生整張圖
 - 功能區移除「調整範圍」和單一「還原顯示」按鈕：直接點框線即可調整，點紅色叉叉刪除。「全部還原」改為獨立按鈕
-- 翻轉圖示改為並排、方向相反的兩個箭頭
-- 新增剖面框時，選取的物件自動組成 AutoCAD 群組，刪除剖面框後仍保留
 ---
-- Less work during each display update, mainly for blocks with attributes and polylines with many points
+- Creating, hiding, showing and deleting a frame, and a frame following moved objects, now redraw only the objects that changed where possible, instead of the whole drawing
 - Removed the Adjust Range and single Remove Frame buttons: click a frame line to adjust it, or its red X to delete it. Remove All is now its own button
-- Flip icons are now two side-by-side arrows pointing in opposite directions
-- The objects of a new frame become an AutoCAD group and stay grouped after the frame is deleted
