@@ -296,7 +296,13 @@ namespace DrawingClip
         private static extern bool IsWindowEnabled(IntPtr window);
 
         [DllImport("user32.dll")]
-        private static extern IntPtr WindowFromPoint(Commands.ScreenPoint point);
+        internal static extern IntPtr WindowFromPoint(Commands.ScreenPoint point);
+
+        [DllImport("user32.dll")]
+        internal static extern bool ClientToScreen(IntPtr window, ref Commands.ScreenPoint point);
+
+        [DllImport("user32.dll")]
+        internal static extern bool SetCursorPos(int x, int y);
 
         [DllImport("user32.dll")]
         private static extern bool IsChild(IntPtr parent, IntPtr window);

@@ -217,6 +217,24 @@ namespace DrawingClip
             catch (System.Exception) { } // 吸附失敗時仍可依紅色標示點選
         }
 
+        /// <summary>將十字游標移到方塊中心，同 AutoCAD 的掣點。</summary>
+        private void SnapCrosshair(Pt target)
+        {
+            try
+            {
+                Commands.GetCursorPos(out Commands.ScreenPoint now);
+                IntPtr window = FrameClick.WindowFromPoint(now);
+                var pixel = _ed.PointToScreen(new Point3d(target.X, target.Y, _cursor.Z), Convert.ToInt32(CadApp.GetSystemVariable("CVPORT")));
+                var p = new Commands.ScreenPoint { X = (int)Math.Round((double)pixel.X), Y = (int)Math.Round((double)pixel.Y) };
+                if (!FrameClick.ClientToScreen(window, ref p)) return;
+                // 滑鼠已快速經過，或換算結果不合理時不移動
+                double limit = 30 * RibbonUi.DpiScale();
+                if (Math.Abs(p.X - now.X) > limit || Math.Abs(p.Y - now.Y) > limit) return;
+                FrameClick.SetCursorPos(p.X, p.Y);
+            }
+            catch (System.Exception) { } // 不跳過去時仍可點選
+        }
+
         protected override SamplerStatus Sampler(JigPrompts prompts)
         {
             var options = new JigPromptPointOptions(_dragging
@@ -241,7 +259,8 @@ namespace DrawingClip
                 Result = _start.Drag(Handle, _from, Cursor) ?? Result; // 長寬為零時保留上一個
                 return SamplerStatus.OK;
             }
-            int handle = Grab(Cursor, out _);
+            int handle = Grab(Cursor, out Pt magnet);
+            if (handle != Handle && handle >= 0 && handle < 9) SnapCrosshair(magnet); // 只在剛碰到時跳一次，之後可自由移開
             if (handle == Handle && !zoomed) return SamplerStatus.NoChange;
             Handle = handle;
             return SamplerStatus.OK;
