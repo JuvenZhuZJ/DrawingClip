@@ -2,7 +2,7 @@
 
 AutoCAD 外掛：在模型空間畫剖面時，暫時只顯示平面圖在剖切線附近的一條窄帶。原圖元完全不變，剖面、標註和其他圖照常顯示。
 
-> **驗證狀態**：三個目標版本都已編譯通過，幾何運算有自動測試。但開發環境沒有 AutoCAD，**外掛尚未在 AutoCAD 內實際執行過**。正式使用前，請先在空白圖執行 `DRAWINGCLIPTEST`，再做下方的手動驗收。
+> **驗證狀態**：AutoCAD 2019–2027 的各版本都已編譯通過，幾何運算有自動測試，安裝程式已在 Linux 的 Mono 上測過。但開發環境沒有 AutoCAD，**外掛尚未在 AutoCAD 內實際執行過**。正式使用前，請先在空白圖執行 `DRAWINGCLIPTEST`，再做下方的手動驗收。
 
 ## 指令
 
@@ -19,7 +19,7 @@ AutoCAD 外掛：在模型空間畫剖面時，暫時只顯示平面圖在剖切
 需要 Windows 或 Linux 上的 .NET SDK。AutoCAD SDK 由 NuGet (`AutoCAD.NET`) 自動下載。
 
 ```bash
-dotnet build src/DrawingClip -c Release
+dotnet build src/DrawingClip.Installer -c Release
 ```
 
 ```bash
@@ -28,21 +28,27 @@ dotnet test tests/DrawingClip.Tests
 
 | AutoCAD | 輸出資料夾 | 需要的 SDK |
 |---|---|---|
+| 2019–2020 | `net47` | .NET 8 SDK 以上 |
 | 2021–2024 | `net48` | .NET 8 SDK 以上 |
 | 2025–2026 | `net8.0-windows` | .NET 8 SDK 以上 |
 | 2027 | `net10.0-windows` | .NET 10 SDK (較舊的 SDK 會自動略過此版本) |
 
-結果在 `dist/DrawingClip.bundle/`。
+結果是 `dist/DrawingClipSetup.exe`，單一檔案內含所有版本。未安裝 .NET 10 SDK 時，做出的安裝程式不含 AutoCAD 2027 版本。
 
-## 載入
+## 安裝
 
-**自動載入 (建議)**：關閉 AutoCAD，將整個 `DrawingClip.bundle` 資料夾複製到 `%APPDATA%\Autodesk\ApplicationPlugins\`，再啟動 AutoCAD。
+1. 關閉 AutoCAD，雙擊 `DrawingClipSetup.exe`，按「安裝」。它會自動將檔案放到正確的資料夾，不需要系統管理員權限。
+2. 開啟 AutoCAD，上方功能區會出現「DrawingClip」索引標籤，有「裁剪顯示」、「還原顯示」、「功能檢查」三個按鈕。
 
-**手動載入**：執行 `NETLOAD`，選取 `DrawingClip.bundle\Contents\<對應版本>\DrawingClip.dll`。
+- 安裝程式沒有數位簽章。Windows 若顯示「已保護您的電腦」，按「其他資訊」→「仍要執行」。
+- AutoCAD 若詢問是否載入 `DrawingClip.dll`，選「永遠載入」。
+- 看不到功能區時，輸入 `RIBBON` 開啟。
+- 更新：執行新版安裝程式。移除：執行安裝程式並按「移除」。
+- 只安裝給目前登入的 Windows 使用者；每位同事各執行一次。AutoCAD LT 不支援 .NET 外掛。
 
-若檔案是下載取得，請先在 zip 檔的「內容」勾選「解除封鎖」再解壓縮。
+手動載入 (除錯用)：執行 `NETLOAD`，選取 `dist\DrawingClip.bundle\Contents\<對應版本>\DrawingClip.dll`。
 
-**卸載**：AutoCAD 無法在執行中卸載 .NET 外掛。`DRAWINGCLIPOFF` 會清除該圖的狀態；所有圖檔都清除後，覆寫與事件註冊也會全部解除。若要完全移除，關閉 AutoCAD 後刪除 bundle 資料夾。
+**卸載**：AutoCAD 無法在執行中卸載 .NET 外掛。`DRAWINGCLIPOFF` 會清除該圖的狀態；所有圖檔都清除後，覆寫與事件註冊也會全部解除。若要完全移除，關閉 AutoCAD 後用安裝程式移除。
 
 ## 做法與取捨
 

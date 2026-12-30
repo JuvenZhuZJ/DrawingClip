@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Windows 10/11 內建 .NET Framework 4.x，使用者不必另外安裝執行環境 -->
+    <TargetFramework>net472</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>10.0</LangVersion>
+    <AssemblyName>DrawingClipSetup</AssemblyName>
+    <RootNamespace>DrawingClip.Installer</RootNamespace>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.1.0</Version>
+    <Product>DrawingClip</Product>
+    <AssemblyTitle>DrawingClip 安裝程式</AssemblyTitle>
+    <DistDir>$(MSBuildThisFileDirectory)../../dist/</DistDir>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
+
+  <!-- 先建置外掛的所有版本，再把整個 bundle 包進安裝程式 -->
+  <Target Name="EmbedBundle" BeforeTargets="AssignTargetPaths">
+    <RemoveDir Directories="$(DistDir)DrawingClip.bundle" />
+    <MSBuild Projects="../DrawingClip/DrawingClip.csproj" Targets="Restore" Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="../DrawingClip/DrawingClip.csproj" Targets="Build" Properties="Configuration=$(Configuration)" />
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <ZipDirectory SourceDirectory="$(DistDir)DrawingClip.bundle" DestinationFile="$(IntermediateOutputPath)bundle.zip" Overwrite="true" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(IntermediateOutputPath)bundle.zip" LogicalName="bundle.zip" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CopyToDist" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DistDir)" />
+  </Target>
+
+</Project>

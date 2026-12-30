@@ -16,8 +16,19 @@ namespace DrawingClip
 {
     public sealed class Plugin : IExtensionApplication
     {
-        public void Initialize() { }
-        public void Terminate() => ClipRegistry.Clear();
+        public void Initialize()
+        {
+            // 按鈕失敗 (例如無介面的 Core Console) 不可影響指令載入
+            try { RibbonUi.Start(); }
+            catch (System.Exception) { }
+        }
+
+        public void Terminate()
+        {
+            ClipRegistry.Clear();
+            try { RibbonUi.Stop(); }
+            catch (System.Exception) { }
+        }
     }
 
     public static class Commands
