@@ -1,9 +1,9 @@
-1.12.5
-5a1324a0254b9e69a3efc19d7ecee2f27add7036f00d7b029455d806654fb915
-- 新增剖面框時，橙色框只包括看得見的部分：圖塊的隱藏內容、已被其他剖面框裁掉的部分都不計入
+1.13.0
+5a98f6d1330ef961a7451158f0d879c0e57fb5c574103f3bac1640f324ca460b
+- 新增剖面框時，選取的物件自動組成 AutoCAD 群組，刪除剖面框後仍保留。群組會存入圖檔；用 UNGROUP 解散，或按 Ctrl+Shift+A 切換群組選取
+- 新增剖面框時，橙色框只包括看得見的部分
 - 選到已裁剪的物件時，新框在看得見的部分上再裁剪；刪除新框後恢復原本的裁剪
-- 滑鼠碰到剖面框的方塊時，十字游標會跳到方塊中心，必須點在上面才能拖動
 ---
-- The orange box of a new frame covers only what you can see, not hidden parts of blocks or parts cropped by another frame
+- The objects of a new frame are grouped automatically and stay grouped after the frame is deleted. The group is saved in the drawing; use UNGROUP to remove it, or Ctrl+Shift+A to turn group selection on or off
+- The orange box of a new frame covers only what you can see
 - If you select objects that are already cropped, the new frame crops the visible part further; deleting it brings back the earlier crop
-- The crosshair jumps to the center of a frame's square when the mouse touches it, and you have to click on it to drag

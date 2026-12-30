@@ -50,6 +50,8 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 
 若點框線沒有反應：點一次框線後執行 `DRAWINGCLIPINFO`，並回報顯示的內容。
 
+新增剖面框時，選取的物件會組成一般的 AutoCAD 群組，點一個即選取全部，移動時不會漏掉隱藏的部分。群組會存入圖檔，刪除剖面框後仍保留；用 `UNGROUP` 解散，或按 Ctrl+Shift+A 切換群組選取，以便單獨選取物件。
+
 整批移動物件時 (過半數物件的位移相同)，剖面框自動跟著移動，復原 (`U`) 也一樣。旋轉、縮放不會跟著改變，請事後調整範圍。
 
 選取時直接按 Enter 沿用上一個框的物件，可在同一平面圖切另一處，每個框內的部分都會顯示。直接點選已裁剪的物件時，新框只包括看得見的部分，並在其上再裁剪；刪除新框後恢復原本的裁剪。
@@ -198,5 +200,7 @@ An AutoCAD plug-in (2019 to 2027, any language) that temporarily shows only part
 | Remove Frame ▾ Remove All Frames | `DRAWINGCLIPOFF` | Remove every frame. |
 | Self Test | `DRAWINGCLIPTEST` | Check the plug-in in a new, empty drawing. |
 | Check for Updates | `DRAWINGCLIPUPDATE` | Download and install a new version. |
+
+The objects of a new frame become a normal AutoCAD group, so clicking one selects them all, including hidden parts. The group is saved in the drawing and stays after the frame is deleted. Use `UNGROUP` to remove it, or Ctrl+Shift+A to turn group selection on or off.
 
 AutoCAD's undo and redo also work on section frames. Frames exist only in memory: a reopened drawing shows everything. Plots also show the cropped view, so remove the frames before plotting.

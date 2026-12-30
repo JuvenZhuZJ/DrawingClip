@@ -80,6 +80,7 @@ namespace DrawingClip
             }
             if (reuse) regions = new Dictionary<ObjectId, ClipRegion>();
             ClipFrame added = null;
+            bool grouped = false;
             double seconds = 0;
             try
             {
@@ -91,13 +92,30 @@ namespace DrawingClip
                 if (added != null || suspended)
                 {
                     ClipRegistry.Set(doc, added == null ? frames : frames.Select(f => f.Paused && f.Ids.Overlaps(ids) ? f.With(false) : f).Concat(new[] { added }).ToArray()); // 否則新框裁不到這些物件
-                    if (added != null) FrameHistory.Record(doc);
+                    if (added != null)
+                    {
+                        grouped = TryGroup(ed, () => FrameGroup.Create(doc, ids));
+                        FrameHistory.Record(doc);
+                    }
                     seconds = Regen(doc);
                 }
             }
             ed.WriteMessage(added == null
                 ? Tr("\n已取消，顯示狀態未變更。", "\nCanceled. The display was not changed.")
                 : Tr($"\n已新增剖面框，裁剪 {ids.Length} 個物件，範圍 {added.Band.Length:0.###} × {added.Band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。點框的邊線可調整或刪除。", $"\nSection frame added: {ids.Length} objects cropped to {added.Band.Length:0.###} x {added.Band.Width:0.###} (display updated in {seconds:0.0} s). Click the frame line to adjust or delete it."));
+            if (grouped)
+                ed.WriteMessage(Tr("\n這些物件已組成群組，點一個即選取全部。按 Ctrl+Shift+A 可切換群組選取，用 UNGROUP 解散。", "\nThe objects are now a group: click one to select them all. Ctrl+Shift+A turns group selection on or off; UNGROUP removes the group."));
+        }
+
+        /// <summary>無法組成群組 (例如圖層已鎖護) 時只提示，剖面框照常建立。</summary>
+        private static bool TryGroup(Editor ed, System.Func<bool> action)
+        {
+            try { return action(); }
+            catch (Exception ex)
+            {
+                ed.WriteMessage(Tr("\n物件無法組成群組：", "\nThe objects could not be grouped: ") + ex.Message);
+                return false;
+            }
         }
 
         /// <summary>調整或刪除一個剖面框。由按鈕執行，或直接點圖面上的框線 (<see cref="FrameClick"/>)。</summary>
@@ -203,6 +221,7 @@ namespace DrawingClip
             if (added.Length == 0) return;
 
             ClipRegistry.Set(doc, frames.Select(f => f == frame ? f.WithAdded(added) : f).ToArray());
+            TryGroup(ed, () => { FrameGroup.Extend(doc, frame.Ids, added); return true; });
             FrameHistory.Record(doc);
             double seconds = Regen(doc);
             ed.WriteMessage(Tr($"\n已加入 {added.Length} 個先前沒有選到的物件 (更新畫面 {seconds:0.0} 秒)。", $"\n{added.Length} objects added to the frame (display updated in {seconds:0.0} s)."));
