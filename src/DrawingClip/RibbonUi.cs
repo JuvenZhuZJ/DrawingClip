@@ -127,12 +127,16 @@ namespace DrawingClip
         [DllImport("user32.dll")]
         private static extern uint GetDpiForSystem();
 
+        public static double DpiScale()
+        {
+            try { return GetDpiForSystem() / 96.0; }
+            catch (EntryPointNotFoundException) { return 1; } // Windows 7/8
+        }
+
         /// <summary>依螢幕縮放選用 1、1.5、2、3 倍的圖檔。圖檔內含對應 DPI，顯示大小不變但更清晰。</summary>
         private static BitmapImage LoadIcon(string name, int size)
         {
-            double scale = 1;
-            try { scale = GetDpiForSystem() / 96.0; }
-            catch (EntryPointNotFoundException) { } // Windows 7/8
+            double scale = DpiScale();
             string theme = Convert.ToInt32(CadApp.GetSystemVariable("COLORTHEME")) == 0 ? "dark" : "light";
             int pixels = scale <= 1 ? size : scale <= 1.5 ? size * 3 / 2 : scale <= 2 ? size * 2 : size * 3;
             using (Stream stream = typeof(RibbonUi).Assembly.GetManifestResourceStream($"DrawingClip.Icons.{name}_{theme}{size}_{pixels}.png"))

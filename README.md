@@ -22,9 +22,10 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 **調整或刪除**：沒有執行指令時，直接點圖面上的橙色框線：
 
 - 游標停在框線上時，框線變紅，此時點一下 (或雙擊) 即可。
-- 游標靠近藍色方塊會吸附並變紅，點一下選取、移動、再點一下放下；也可按住拖動。
+- 控制點的大小、顏色沿用 AutoCAD 的掣點設定 (`GRIPSIZE`、`GRIPCOLOR` 等)。
+- 游標靠近方塊會吸附並變色，點一下選取、移動、再點一下放下；也可按住拖動。
 - 中央方塊或框內用來移動整個框。
-- 點邊外側的綠色箭頭，將框翻到那一側，大小和物件不變。
+- 點邊外側的箭頭，將框翻到那一側，大小和物件不變。
 - 點左上角的十字箭頭，接著用 AutoCAD 的 `MOVE` 將所有物件 (包括隱藏的部分) 連同框一起移動。
 - 點紅色叉叉刪除這個剖面框。
 - 按 Enter 完成，按 Esc 取消。
@@ -182,7 +183,7 @@ An AutoCAD plug-in (2019 to 2027, any language) that temporarily shows only part
 
 **Create a frame**: click **New Frame**, select the plan objects and press Enter. Click where the cutting line should pass, move the mouse sideways (horizontal) or up/down (vertical) and click, then click the side to keep; the side with the red cross is hidden.
 
-**Change a frame**: with no command running, click its orange line. Blue squares resize it, green arrows flip it, the four-way arrow moves it with all its objects, and the red X deletes it. Press Enter when done.
+**Change a frame**: with no command running, click its orange line. Squares resize it, arrows flip it, the four-way arrow moves it with all its objects, and the red X deletes it. Press Enter when done.
 
 | Button | Command | Purpose |
 |---|---|---|

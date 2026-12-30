@@ -72,7 +72,8 @@ namespace DrawingClip
     /// </summary>
     internal sealed class RangeJig : DrawJig
     {
-        private const short HandleColor = 150, HotColor = 1;
+        private readonly short _gripColor = Variable("GRIPCOLOR", 150), _hoverColor = Variable("GRIPHOVER", 11), _hotColor = Variable("GRIPHOT", 12);
+        private readonly short _contour = Variable("GRIPCONTOUR", 251), _gripSize = Variable("GRIPSIZE", 5);
         private readonly Editor _ed;
         private readonly ClipBand _start;
         private readonly bool _dragging, _releaseDrops;
@@ -111,7 +112,22 @@ namespace DrawingClip
             _cursor = EntityGeometry.ToPoint(from);
         }
 
-        private static double Radius => RangeFrame.ViewHeight() / 25;
+        // 大小、顏色都沿用使用者的 AutoCAD 掣點設定 (選項 > 選取)
+        private static short Variable(string name, short fallback)
+        {
+            try { return Convert.ToInt16(CadApp.GetSystemVariable(name)); }
+            catch (System.Exception) { return fallback; }
+        }
+
+        /// <summary>螢幕上 n 個像素 (以 100% 縮放計) 對應的圖面長度。</summary>
+        private static double Pixels(double n)
+        {
+            double height = ((Point2d)CadApp.GetSystemVariable("SCREENSIZE")).Y;
+            return n * RibbonUi.DpiScale() * RangeFrame.ViewHeight() / Math.Max(height, 1);
+        }
+
+        private const double IconReach = 13; // 圖示的點選半徑 (像素)
+        private double Grip => Pixels(Math.Max(3, Math.Min((int)_gripSize, 12)));
 
         public PromptStatus Run()
         {
@@ -138,15 +154,22 @@ namespace DrawingClip
         private Pt OutsideCorner(int index)
         {
             Pt corner = _start.HandlePoint(index), center = _start.HandlePoint(8);
-            double d = corner.DistanceXY(center), offset = RangeFrame.ViewHeight() * 0.045;
+            double d = corner.DistanceXY(center), offset = Pixels(18) + Grip * 2;
             return new Pt(corner.X + (corner.X - center.X) / d * offset, corner.Y + (corner.Y - center.Y) / d * offset);
         }
 
-        private Pt FlipPoint(int edge, double extra = 0)
+        private Pt Outward(int edge)
         {
             Pt middle = _start.HandlePoint(4 + edge), center = _start.HandlePoint(8);
-            double d = middle.DistanceXY(center), offset = RangeFrame.ViewHeight() * 0.065 + extra;
-            return new Pt(middle.X + (middle.X - center.X) / d * offset, middle.Y + (middle.Y - center.Y) / d * offset);
+            double d = middle.DistanceXY(center);
+            return new Pt((middle.X - center.X) / d, (middle.Y - center.Y) / d);
+        }
+
+        private Pt FlipPoint(int edge)
+        {
+            Pt middle = _start.HandlePoint(4 + edge), n = Outward(edge);
+            double offset = Pixels(14) + Grip * 2;
+            return new Pt(middle.X + n.X * offset, middle.Y + n.Y * offset);
         }
 
         private int Grab(Pt p, out Pt magnet)
@@ -154,13 +177,13 @@ namespace DrawingClip
             for (int i = 0; i < 4; i++)
             {
                 magnet = FlipPoint(i);
-                if (p.DistanceXY(magnet) <= RangeFrame.ViewHeight() * 0.02) return FlipHandle + i;
+                if (p.DistanceXY(magnet) <= Pixels(IconReach)) return FlipHandle + i;
             }
             magnet = MovePoint();
-            if (p.DistanceXY(magnet) <= RangeFrame.ViewHeight() * 0.022) return MoveHandle;
+            if (p.DistanceXY(magnet) <= Pixels(IconReach)) return MoveHandle;
             magnet = DeletePoint();
-            if (p.DistanceXY(magnet) <= RangeFrame.ViewHeight() * 0.022) return DeleteHandle;
-            return _start.Grab(p, Radius, out magnet);
+            if (p.DistanceXY(magnet) <= Pixels(IconReach)) return DeleteHandle;
+            return _start.Grab(p, Pixels(25), out magnet);
         }
 
         private void OnPointFilter(object sender, PointFilterEventArgs e)
@@ -178,7 +201,7 @@ namespace DrawingClip
         {
             var options = new JigPromptPointOptions(_dragging
                 ? Tr("\n移到新位置 (可使用目前開啟的物件鎖點)，點一下放下: ", "\nMove to the new position (your running object snaps work) and click: ")
-                : Tr("\n點藍色方塊調整、框內移動、綠色箭頭翻到另一側、左上角十字箭頭連同物件移動、紅色叉叉刪除，按 Enter 完成: ", "\nBlue squares resize, inside moves the frame, green arrows flip, four-way arrow moves the objects too, red X deletes. Press Enter when done: "))
+                : Tr("\n點方塊調整、框內移動、箭頭翻到另一側、十字箭頭連同物件移動、叉叉刪除，按 Enter 完成: ", "\nSquares resize, inside moves the frame, arrows flip, four-way arrow moves the objects too, X deletes. Press Enter when done: "))
             {
                 UserInputControls = UserInputControls.Accept3dCoordinates
                     | (_dragging ? 0 : UserInputControls.NullResponseAccepted)
@@ -208,59 +231,39 @@ namespace DrawingClip
         {
             Pt[] c = Result.Corners();
             _drawnHeight = RangeFrame.ViewHeight();
-            double size = _drawnHeight * 0.008;
+            double g = Grip;
+            short active = _dragging ? _hotColor : _hoverColor;
+            Pt u = new Pt((c[1].X - c[0].X) / Result.Length, (c[1].Y - c[0].Y) / Result.Length), v = new Pt(-u.Y, u.X);
             for (int i = 0; i < 4; i++)
             {
-                draw.SubEntityTraits.Color = Handle == 8 || Handle == 4 + i ? HotColor : RangeFrame.FrameColor;
+                draw.SubEntityTraits.Color = Handle == 8 || Handle == 4 + i ? active : RangeFrame.FrameColor;
                 draw.Geometry.WorldLine(EntityGeometry.ToPoint(c[i]), EntityGeometry.ToPoint(c[(i + 1) % 4]));
             }
-            // 被選中的最後畫，才不會被蓋住。整框拖過對邊時編號會對調，因此拖動中只標示游標處
+            // 整框拖過對邊時編號會對調，因此拖動中只標示游標處
             for (int i = 0; i < 9; i++)
-                if (_dragging || i != Handle) Square(draw, Result.HandlePoint(i), size, HandleColor);
-            if (_dragging) Square(draw, Handle == 8 ? Result.HandlePoint(8) : Cursor, size * 1.6, HotColor);
-            else if (Handle >= 0 && Handle < DeleteHandle) Square(draw, Result.HandlePoint(Handle), size * 1.6, HotColor);
-            if (!_dragging)
-                for (int i = 0; i < 4; i++) DrawFlip(draw, i, size * (Handle == FlipHandle + i ? 2.4 : 1.6));
-            if (!_dragging) DrawMove(draw, MovePoint(), size * (Handle == MoveHandle ? 2.2 : 1.6), Handle == MoveHandle ? HotColor : HandleColor);
-            if (!_dragging) DrawDelete(draw, DeletePoint(), size * (Handle == DeleteHandle ? 2.2 : 1.6));
+            {
+                Pt axis = i == 5 || i == 7 ? v : u;
+                Pt[] shape = i >= 4 && i < 8 ? GripShapes.Edge(Result.HandlePoint(i), axis.X, axis.Y, g) : GripShapes.Square(Result.HandlePoint(i), u.X, u.Y, g);
+                Fill(draw, !_dragging && i == Handle ? active : _gripColor, true, shape);
+            }
+            if (_dragging)
+            {
+                Fill(draw, active, true, GripShapes.Square(Handle == 8 ? Result.HandlePoint(8) : Cursor, u.X, u.Y, g));
+                return true;
+            }
+            for (int i = 0; i < 4; i++)
+                Fill(draw, Handle == FlipHandle + i ? active : _gripColor, GripShapes.Arrow(FlipPoint(i), Outward(i).X, Outward(i).Y, g));
+            Fill(draw, Handle == MoveHandle ? active : _gripColor, GripShapes.FourWay(MovePoint(), g));
+            Fill(draw, Handle == DeleteHandle ? active : (short)1, GripShapes.Cross(DeletePoint(), g));
             return true;
         }
 
-        private void DrawFlip(WorldDraw draw, int edge, double h)
+        private void Fill(WorldDraw draw, short color, IEnumerable<Pt[]> shapes)
         {
-            Pt tip = FlipPoint(edge, h), back = FlipPoint(edge, -h);
-            double nx = -(tip.Y - back.Y) / 2, ny = (tip.X - back.X) / 2;
-            Fill(draw, Handle == FlipHandle + edge ? HotColor : (short)3, tip, new Pt(back.X + nx, back.Y + ny), new Pt(back.X - nx, back.Y - ny));
+            foreach (Pt[] shape in shapes) Fill(draw, color, false, shape);
         }
 
-        private static void DrawMove(WorldDraw draw, Pt p, double h, short color)
-        {
-            Square(draw, p, h, color);
-            foreach (int s in new[] { 1, -1 }) // 白色十字箭頭
-            {
-                double tip = h * 0.85 * s, neck = h * 0.4 * s, w = h * 0.35, t = h * 0.1;
-                Fill(draw, 7, new Pt(p.X + tip, p.Y), new Pt(p.X + neck, p.Y + w), new Pt(p.X + neck, p.Y - w));
-                Fill(draw, 7, new Pt(p.X, p.Y + tip), new Pt(p.X + w, p.Y + neck), new Pt(p.X - w, p.Y + neck));
-                Fill(draw, 7, new Pt(p.X, p.Y - t), new Pt(p.X + neck, p.Y - t), new Pt(p.X + neck, p.Y + t), new Pt(p.X, p.Y + t));
-                Fill(draw, 7, new Pt(p.X - t, p.Y), new Pt(p.X - t, p.Y + neck), new Pt(p.X + t, p.Y + neck), new Pt(p.X + t, p.Y));
-            }
-        }
-
-        private static void DrawDelete(WorldDraw draw, Pt p, double h)
-        {
-            Square(draw, p, h, HotColor);
-            foreach (int sign in new[] { 1, -1 })
-            {
-                double a = h * 0.62, t = h * 0.14;
-                Fill(draw, 7, new Pt(p.X - a - t, p.Y - sign * (a - t)), new Pt(p.X - a + t, p.Y - sign * (a + t)),
-                    new Pt(p.X + a + t, p.Y + sign * (a - t)), new Pt(p.X + a - t, p.Y + sign * (a + t)));
-            }
-        }
-
-        private static void Square(WorldDraw draw, Pt p, double h, short color) =>
-            Fill(draw, color, new Pt(p.X - h, p.Y - h), new Pt(p.X + h, p.Y - h), new Pt(p.X + h, p.Y + h), new Pt(p.X - h, p.Y + h));
-
-        private static void Fill(WorldDraw draw, short color, params Pt[] corners)
+        private void Fill(WorldDraw draw, short color, bool outlined, Pt[] corners)
         {
             draw.SubEntityTraits.Color = color;
             draw.SubEntityTraits.FillType = FillType.FillAlways;
@@ -268,8 +271,11 @@ namespace DrawingClip
             {
                 foreach (Pt c in corners) points.Add(new Point3d(c.X, c.Y, 0));
                 draw.Geometry.Polygon(points);
+                draw.SubEntityTraits.FillType = FillType.FillNever;
+                if (!outlined || _contour <= 0) return;
+                draw.SubEntityTraits.Color = _contour;
+                draw.Geometry.Polygon(points);
             }
-            draw.SubEntityTraits.FillType = FillType.FillNever;
         }
     }
 
