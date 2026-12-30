@@ -11,7 +11,7 @@
     <RootNamespace>DrawingClip.Installer</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.7.0</Version>
+    <Version>1.7.1</Version>
     <Product>DrawingClip</Product>
     <AssemblyTitle>DrawingClip 安裝程式</AssemblyTitle>
     <DistDir>$(MSBuildThisFileDirectory)../../dist/</DistDir>

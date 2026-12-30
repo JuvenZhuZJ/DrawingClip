@@ -70,8 +70,8 @@ namespace DrawingClip
                 _hover = null;
                 _swallowUp = true;
                 e.Handled = true;
-                // 先取消未完成的框選或夾點，再執行指令
-                doc.SendStringToExecute("\x03\x03_.DRAWINGCLIPEDIT ", true, false, false);
+                // 不先送取消字元 (^C)：它可能連剛開始的調整一併取消
+                doc.SendStringToExecute("_.DRAWINGCLIPEDIT ", true, false, false);
             }
             catch (System.Exception) { _hover = null; }
         }
