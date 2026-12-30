@@ -156,16 +156,18 @@ namespace DrawingClip.Geometry
         /// <summary>判斷世界座標外框與窄帶的關係；無法確定時傳回 Crossing。</summary>
         public Overlap Classify(Pt min, Pt max)
         {
-            var box = new[] { min, new Pt(max.X, min.Y), max, new Pt(min.X, max.Y) };
-            if (Array.TrueForAll(box, Contains)) return Overlap.Inside;
+            // 重生時每個物件都會呼叫，因此不配置任何物件：將外框投影到窄帶的兩個軸向
+            var center = new Pt((min.X + max.X) / 2, (min.Y + max.Y) / 2);
+            double hx = (max.X - min.X) / 2, hy = (max.Y - min.Y) / 2;
+            double u = U(center), v = V(center);
+            double hu = Math.Abs(_ux) * hx + Math.Abs(_uy) * hy, hv = Math.Abs(_uy) * hx + Math.Abs(_ux) * hy;
+            if (u - hu >= -Tol && u + hu <= _length + Tol && Math.Abs(v) + hv <= _half + Tol) return Overlap.Inside;
 
             // 分離軸：任一軸向上完全不重疊就在外面
-            bool Apart(Func<Pt, double> axis, double lo, double hi) =>
-                Array.TrueForAll(box, p => axis(p) < lo) || Array.TrueForAll(box, p => axis(p) > hi);
-            Pt[] c = Corners();
-            bool outside = Apart(U, 0, _length) || Apart(V, -_half, _half)
-                || Array.TrueForAll(c, p => p.X < min.X) || Array.TrueForAll(c, p => p.X > max.X)
-                || Array.TrueForAll(c, p => p.Y < min.Y) || Array.TrueForAll(c, p => p.Y > max.Y);
+            Pt middle = At(_length / 2, 0);
+            double bx = Math.Abs(_ux) * _length / 2 + Math.Abs(_uy) * _half, by = Math.Abs(_uy) * _length / 2 + Math.Abs(_ux) * _half;
+            bool outside = u + hu < 0 || u - hu > _length || Math.Abs(v) - hv > _half
+                || Math.Abs(center.X - middle.X) > hx + bx || Math.Abs(center.Y - middle.Y) > hy + by;
             return outside ? Overlap.Outside : Overlap.Crossing;
         }
 

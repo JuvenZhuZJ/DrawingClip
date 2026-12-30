@@ -36,13 +36,13 @@ AutoCAD 外掛：在模型空間畫剖面時，用「剖面框」暫時只顯示
 | 按鈕 | 指令 | 作用 |
 |---|---|---|
 | 新增剖面框 | `DRAWINGCLIP` | 選取物件，定出切線和保留的一側。選取時直接按 Enter，沿用上一個框的物件。 |
-| 調整範圍 | `DRAWINGCLIPEDIT` | 調整或刪除剖面框；有多個時先點選一個。 |
+|  | `DRAWINGCLIPEDIT` | 調整或刪除剖面框；有多個時先點選一個。 |
 | 反轉 | `DRAWINGCLIPFLIP` | 點選一條框邊，將剖面框翻到該邊的另一側。 |
 | 加入物件 | `DRAWINGCLIPADD` | 有物件沒被裁掉時：選取它，加入剖面框。若它已在裁剪中，會列出圖元資訊和繪製狀態供除錯。 |
 | 暫時顯示 | `DRAWINGCLIPTOGGLE` | 全部剖面框一起切換：暫時完整顯示所有物件，框改為虛線；再按一次恢復裁剪。 |
 |  | `DRAWINGCLIPMOVE` | 選取剖面框的所有物件並啟動 `MOVE`，和框上的十字箭頭相同。 |
-| 還原顯示 | `DRAWINGCLIPREMOVE` | 還原選定的剖面框。 |
-| 還原顯示 ▾ 全部還原 | `DRAWINGCLIPOFF` | 還原目前圖檔的所有剖面框。 |
+|  | `DRAWINGCLIPREMOVE` | 還原選定的剖面框。 |
+| 全部還原 | `DRAWINGCLIPOFF` | 還原目前圖檔的所有剖面框。 |
 | 功能檢查 | `DRAWINGCLIPTEST` | 僅限空白圖。建立驗收圖形，用 AutoCAD 的鎖點和選取功能逐項檢查。 |
 | 檢查更新 | `DRAWINGCLIPUPDATE` | 從 GitHub 檢查新版本，下載並核對後，等 AutoCAD 關閉即自動安裝。 |
 
@@ -191,13 +191,13 @@ An AutoCAD plug-in (2019 to 2027, any language) that temporarily shows only part
 | Button | Command | Purpose |
 |---|---|---|
 | New Frame | `DRAWINGCLIP` | Add a section frame. |
-| Adjust Range | `DRAWINGCLIPEDIT` | Resize or delete a frame. |
+|  | `DRAWINGCLIPEDIT` | Resize or delete a frame. |
 | Flip | `DRAWINGCLIPFLIP` | Flip a frame across the edge you click. |
 | Add Objects | `DRAWINGCLIPADD` | Add objects that were missed. |
 | Show All | `DRAWINGCLIPTOGGLE` | Show everything for now, with frames dashed; click again to resume cropping. |
 |  | `DRAWINGCLIPMOVE` | Move a frame with all its objects. |
-| Remove Frame | `DRAWINGCLIPREMOVE` | Remove one frame. |
-| Remove Frame ▾ Remove All Frames | `DRAWINGCLIPOFF` | Remove every frame. |
+|  | `DRAWINGCLIPREMOVE` | Remove one frame. |
+| Remove All | `DRAWINGCLIPOFF` | Remove every frame. |
 | Self Test | `DRAWINGCLIPTEST` | Check the plug-in in a new, empty drawing. |
 | Check for Updates | `DRAWINGCLIPUPDATE` | Download and install a new version. |
 

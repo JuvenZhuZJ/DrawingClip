@@ -20,6 +20,18 @@ namespace DrawingClip.Geometry
             return false;
         }
 
+        /// <summary>線段 a-b 整條在某個框內、所有框外，或需要進一步計算 (Crossing)。</summary>
+        public Overlap Classify(Pt a, Pt b)
+        {
+            bool outside = true;
+            foreach (ClipBand band in Bands)
+            {
+                if (band.Contains(a) && band.Contains(b)) return Overlap.Inside; // 框是凸的
+                outside = outside && band.Classify(new Pt(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y)), new Pt(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y))) == Overlap.Outside;
+            }
+            return outside ? Overlap.Outside : Overlap.Crossing;
+        }
+
         /// <summary>p 位於 path 上、但在所有框外，也就是屬於被隱藏的部分。</summary>
         public bool Hides(ClipPath path, Pt p)
         {

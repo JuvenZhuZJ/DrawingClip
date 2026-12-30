@@ -43,6 +43,7 @@ namespace DrawingClip
         private const CommandFlags NoUndo = CommandFlags.Modal | CommandFlags.NoUndoMarker;
 
         private static int _alreadyCropped;
+        private static string _lastTiming = "-"; // 供 DRAWINGCLIPINFO 找出新增剖面框時最慢的步驟
 
         /// <summary>新增一個剖面框。</summary>
         [CommandMethod("DRAWINGCLIP", Flags)]
@@ -81,10 +82,12 @@ namespace DrawingClip
             if (reuse) regions = new Dictionary<ObjectId, ClipRegion>();
             ClipFrame added = null;
             bool grouped = false;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             double seconds = 0;
             try
             {
                 ClipBand band = PromptCut(doc, ref ids, regions);
+                watch.Restart(); // 從選好保留側開始計時
                 if (band != null) added = new ClipFrame(band, ids, false, ids.Where(regions.ContainsKey));
             }
             finally
@@ -94,10 +97,14 @@ namespace DrawingClip
                     ClipRegistry.Set(doc, added == null ? frames : frames.Select(f => f.Paused && f.Ids.Overlaps(ids) ? f.With(false) : f).Concat(new[] { added }).ToArray()); // 否則新框裁不到這些物件
                     if (added != null)
                     {
+                        long prepared = watch.ElapsedMilliseconds;
                         grouped = TryGroup(ed, () => FrameGroup.Create(doc, ids));
+                        long groupedAt = watch.ElapsedMilliseconds;
                         FrameHistory.Record(doc);
+                        _lastTiming = $"prepare={prepared}ms group={groupedAt - prepared}ms";
                     }
                     seconds = Regen(doc);
+                    if (added != null) _lastTiming += $" redraw={seconds * 1000:0}ms";
                 }
             }
             ed.WriteMessage(added == null
@@ -303,7 +310,7 @@ namespace DrawingClip
             if (doc == null) return;
             ClipSession session = ClipRegistry.Get(doc);
             doc.Editor.WriteMessage($"\nDrawingClip {typeof(Commands).Assembly.GetName().Version}, AutoCAD {CadApp.Version}, frames={session?.Frames.Count ?? 0} paused={session?.Frames.Count(f => f.Paused)}"
-                + $" viewports={ActiveViewportCount(doc.Database)}\n  {FrameClick.Report()}\n  {FrameHistory.Report(doc)}\n  last box: cropped={_alreadyCropped} {_lastBox}");
+                + $" viewports={ActiveViewportCount(doc.Database)}\n  {FrameClick.Report()}\n  {FrameHistory.Report(doc)}\n  last box: cropped={_alreadyCropped} {_lastBox}\n  last frame timing: {_lastTiming}");
         }
 
         private static bool CheckSpace(Document doc)

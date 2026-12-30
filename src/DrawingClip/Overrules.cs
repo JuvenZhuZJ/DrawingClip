@@ -29,6 +29,22 @@ namespace DrawingClip
             {
                 var entity = (Entity)drawable;
                 if (!ClipRegistry.TryGet(entity, out ClipSession session, out ClipRegion region)) return base.WorldDraw(drawable, wd);
+                if (entity is Line line)
+                {
+                    // 平面圖大多是直線：整條在範圍內或外時直接決定，不必計算切段
+                    switch (region.Classify(EntityGeometry.ToPt(line.StartPoint), EntityGeometry.ToPt(line.EndPoint)))
+                    {
+                        case Overlap.Inside: return base.WorldDraw(drawable, wd);
+                        case Overlap.Outside: return true;
+                    }
+                }
+                else if (entity is Autodesk.AutoCAD.DatabaseServices.Polyline pl && pl.NumberOfVertices > 8)
+                {
+                    // 頂點多時先比對外框，不必逐點讀取；整個在範圍外就不畫，整個在範圍內就照原樣畫
+                    List<ClipBand> crossing = Crossing(entity, session, region, out bool inside);
+                    if (inside) return base.WorldDraw(drawable, wd);
+                    if (crossing.Count == 0) return true;
+                }
                 if (!EntityGeometry.TryRead(entity, out ClipPath path)) return DrawWithBoundary(entity, session, region, wd);
 
                 ClipResult clip = region.Clip(path);

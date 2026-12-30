@@ -106,13 +106,20 @@ namespace DrawingClip
             if (entity is Xline || entity is Ray) return Overlap.Crossing;
             try
             {
-                Extents3d box = entity is BlockReference br ? BlockExtents(br) : entity.GeometricExtents;
-                Overlap overlap = band.Classify(EntityGeometry.ToPt(box.MinPoint), EntityGeometry.ToPt(box.MaxPoint));
+                if (!(entity is BlockReference br)) return Classify(entity.GeometricExtents, band);
+                Extents3d box = BlockExtents(br);
                 // 圖塊內可能有不計入外框的圖形，因此「在範圍內」仍套用裁剪邊界
-                return overlap == Overlap.Inside && entity is BlockReference ? Overlap.Crossing : overlap;
+                if (Classify(box, band) != Overlap.Outside) return Overlap.Crossing;
+                // 屬性要逐一開啟，較慢；只有圖塊本身在範圍外時才需要
+                if (br.AttributeCollection.Count == 0) return Overlap.Outside;
+                AddAttributes(br, ref box);
+                return Classify(box, band) == Overlap.Outside ? Overlap.Outside : Overlap.Crossing;
             }
             catch (System.Exception) { return Overlap.Crossing; } // 無法取得外框時交給裁剪邊界處理
         }
+
+        private static Overlap Classify(Extents3d box, ClipBand band) =>
+            band.Classify(EntityGeometry.ToPt(box.MinPoint), EntityGeometry.ToPt(box.MaxPoint));
 
         private Extents3d BlockExtents(BlockReference br)
         {
@@ -124,8 +131,6 @@ namespace DrawingClip
                 box = br.GeometricExtents;
                 _blockExtents[br.ObjectId] = new KeyValuePair<Matrix3d, Extents3d>(position, box);
             }
-
-            AddAttributes(br, ref box);
             return box;
         }
 
@@ -194,7 +199,7 @@ namespace DrawingClip
     {
         private static readonly Dictionary<Document, ClipSession> Sessions = new Dictionary<Document, ClipSession>();
         // ObjectId 在同一次 AutoCAD 執行期間跨圖檔唯一
-        private static Dictionary<ObjectId, ClipSession> _active = new Dictionary<ObjectId, ClipSession>();
+        private static Dictionary<ObjectId, KeyValuePair<ClipSession, ClipRegion>> _active = new Dictionary<ObjectId, KeyValuePair<ClipSession, ClipRegion>>();
         private static List<KeyValuePair<RXClass, Overrule>> _overrules;
 
         public static ClipSession Get(Document doc) => Sessions.TryGetValue(doc, out ClipSession s) ? s : null;
@@ -203,8 +208,10 @@ namespace DrawingClip
 
         public static bool TryGet(Entity entity, out ClipSession session, out ClipRegion region)
         {
-            region = null;
-            return _active.TryGetValue(entity.ObjectId, out session) && session.Regions.TryGetValue(entity.ObjectId, out region);
+            bool found = _active.TryGetValue(entity.ObjectId, out var pair);
+            session = pair.Key;
+            region = pair.Value;
+            return found;
         }
 
         public static ClipRegion FindBlockRegion(Entity entity, Matrix3d insertion)
@@ -250,9 +257,9 @@ namespace DrawingClip
 
         private static void Rebuild()
         {
-            var active = new Dictionary<ObjectId, ClipSession>();
+            var active = new Dictionary<ObjectId, KeyValuePair<ClipSession, ClipRegion>>();
             foreach (ClipSession s in Sessions.Values)
-                foreach (ObjectId id in s.Regions.Keys) active[id] = s;
+                foreach (var pair in s.Regions) active[pair.Key] = new KeyValuePair<ClipSession, ClipRegion>(s, pair.Value);
             _active = active;
 
             Unregister();

@@ -1,11 +1,11 @@
-1.13.3
-fa30484f078e44b25009e315de739af0c1d0e8cfccb49e42b212293e80a846f4
+1.14.0
+c361e47d9bb5929e4995a7f2ad70fb01ab4e12bc623ff33acc15bf783929f040
+- 減少更新畫面時的計算，尤其是含屬性的圖塊和頂點多的聚合線
+- 功能區移除「調整範圍」和單一「還原顯示」按鈕：直接點框線即可調整，點紅色叉叉刪除。「全部還原」改為獨立按鈕
 - 翻轉圖示改為並排、方向相反的兩個箭頭
-- 新增剖面框時，選取的物件自動組成 AutoCAD 群組，刪除剖面框後仍保留。群組會存入圖檔；用 UNGROUP 解散，或按 Ctrl+Shift+A 切換群組選取
-- 新增剖面框時，橙色框只包括看得見的部分
-- 選到已裁剪的物件時，新框在看得見的部分上再裁剪；刪除新框後恢復原本的裁剪
+- 新增剖面框時，選取的物件自動組成 AutoCAD 群組，刪除剖面框後仍保留
 ---
+- Less work during each display update, mainly for blocks with attributes and polylines with many points
+- Removed the Adjust Range and single Remove Frame buttons: click a frame line to adjust it, or its red X to delete it. Remove All is now its own button
 - Flip icons are now two side-by-side arrows pointing in opposite directions
-- The objects of a new frame become an AutoCAD group and stay grouped after the frame is deleted. The group is saved in the drawing; use UNGROUP to remove it, or Ctrl+Shift+A to turn group selection on or off
-- The orange box of a new frame covers only what you can see
-- If you select objects that are already cropped, the new frame crops the visible part further; deleting it brings back the earlier crop
+- The objects of a new frame become an AutoCAD group and stay grouped after the frame is deleted

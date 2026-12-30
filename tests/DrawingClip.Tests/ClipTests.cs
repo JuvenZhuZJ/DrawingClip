@@ -223,6 +223,51 @@ public class ClipTests
     }
 
     [Fact]
+    public void LineShortcutAgreesWithFullClip()
+    {
+        var random = new Random(11);
+        double R() => random.NextDouble() * 160 - 80;
+        int inside = 0, outside = 0;
+        for (int n = 0; n < 100000; n++)
+        {
+            var region = new ClipRegion(new ClipBand(new(R(), R()), new(R(), R()), 1 + Math.Abs(R()) / 2), new ClipBand(new(R(), R()), new(R(), R()), 1 + Math.Abs(R()) / 2));
+            Pt a = new(R(), R()), b = new(R(), R());
+            var clip = region.Clip(Line(a.X, a.Y, b.X, b.Y));
+            switch (region.Classify(a, b))
+            {
+                case Overlap.Inside: inside++; Assert.True(clip.FullyVisible); break;
+                case Overlap.Outside: outside++; Assert.Empty(clip.Runs); break;
+            }
+        }
+        Assert.True(inside > 1000 && outside > 1000);
+    }
+
+    [Fact]
+    public void ClassifyMatchesCornerByCornerCheck()
+    {
+        var random = new Random(7);
+        double R(double a, double b) => a + random.NextDouble() * (b - a);
+        var seen = new Dictionary<Overlap, int>();
+        for (int n = 0; n < 200000; n++)
+        {
+            var band = new ClipBand(new(R(-50, 50), R(-50, 50)), new(R(-50, 50), R(-50, 50)), R(1, 60));
+            Pt min = new(R(-80, 80), R(-80, 80)), max = new(min.X + R(0, 40), min.Y + R(0, 40));
+            Pt[] box = { min, new(max.X, min.Y), max, new(min.X, max.Y) }, c = band.Corners();
+            bool Apart(double x, double y)
+            {
+                var p = box.Select(q => q.X * x + q.Y * y).ToArray(); var q2 = c.Select(q => q.X * x + q.Y * y).ToArray();
+                return p.Max() < q2.Min() || p.Min() > q2.Max();
+            }
+            double dx = c[1].X - c[0].X, dy = c[1].Y - c[0].Y;
+            Overlap expected = box.All(band.Contains) ? Overlap.Inside
+                : Apart(dx, dy) || Apart(-dy, dx) || Apart(1, 0) || Apart(0, 1) ? Overlap.Outside : Overlap.Crossing;
+            Assert.Equal(expected, band.Classify(min, max));
+            seen[expected] = seen.GetValueOrDefault(expected) + 1;
+        }
+        Assert.All(new[] { Overlap.Inside, Overlap.Outside, Overlap.Crossing }, o => Assert.True(seen[o] > 1000));
+    }
+
+    [Fact]
     public void DashedOutlineFollowsTheFrame()
     {
         foreach (var b in new[] { Band, new ClipBand(new(0, 0), new(3, 4), 5000), new ClipBand(new(0, 0), new(1e6, 0), 1) })
