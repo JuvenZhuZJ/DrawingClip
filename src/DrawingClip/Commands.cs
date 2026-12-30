@@ -106,6 +106,7 @@ namespace DrawingClip
             ClipFrame frame = frames.Contains(clicked) ? clicked : PickFrame(ed, frames, Tr("調整", "adjust"));
             if (frame == null) return;
 
+        next:
             // 真正開始拖動時才顯示完整圖形；只是點一下看看或刪除時，不必多重生一次
             bool suspended = false, delete = false, move = false, toggle = false;
             ClipBand band = null;
@@ -132,6 +133,17 @@ namespace DrawingClip
                 if (changed) FrameHistory.Record(doc);
                 if (changed || suspended) seconds = Regen(doc);
             }
+            if (toggle)
+            {
+                ed.WriteMessage(frame.Paused
+                    ? Tr($"\n已恢復此剖面框的裁剪 (更新畫面 {seconds:0.0} 秒)。", $"\nThis section frame is cropping again (display updated in {seconds:0.0} s).")
+                    : Tr($"\n已暫時完整顯示此剖面框的物件，再點一次眼睛恢復裁剪 (更新畫面 {seconds:0.0} 秒)。", $"\nThis frame's objects are shown in full for now. Click the eye again to crop them (display updated in {seconds:0.0} s)."));
+                // 圖示留在畫面上，可以馬上再點一次
+                int same = frames.ToList().IndexOf(frame);
+                frames = ClipRegistry.Frames(doc);
+                frame = frames[same];
+                goto next;
+            }
             if (move)
             {
                 // 範圍有變更時框已換成新的物件，依位置找回
@@ -140,9 +152,6 @@ namespace DrawingClip
                 return;
             }
             ed.WriteMessage(delete ? Tr($"\n已刪除剖面框，還原其物件的顯示 (更新畫面 {seconds:0.0} 秒)。", $"\nSection frame deleted and its objects restored (display updated in {seconds:0.0} s).")
-                : toggle ? (frame.Paused
-                    ? Tr($"\n已恢復此剖面框的裁剪 (更新畫面 {seconds:0.0} 秒)。", $"\nThis section frame is cropping again (display updated in {seconds:0.0} s).")
-                    : Tr($"\n已暫時完整顯示此剖面框的物件，虛線為框的位置 (更新畫面 {seconds:0.0} 秒)。", $"\nThis frame's objects are shown in full for now; the dashed line marks the frame (display updated in {seconds:0.0} s)."))
                 : band == null ? Tr("\n已取消，剖面框未變更。", "\nCanceled. The section frame was not changed.")
                 : Tr($"\n剖面框範圍 {band.Length:0.###} × {band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。", $"\nSection frame range {band.Length:0.###} x {band.Width:0.###} (display updated in {seconds:0.0} s)."));
         }
@@ -377,11 +386,13 @@ namespace DrawingClip
         private static ClipBand Adjust(Editor ed, ClipBand band, bool paused, System.Action beforeDrag, out int action)
         {
             action = -1;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             while (true)
             {
                 var pick = new RangeJig(ed, band, paused);
                 PromptStatus status = pick.Run();
                 if (pick.Finished) return band;
+                if (status == PromptStatus.OK && watch.ElapsedMilliseconds < 500) continue; // 雙擊的第二下，不是選控制點
                 if (status != PromptStatus.OK || pick.Handle < 0) return null;
 
                 // 先當作「按住拖動」；若放開時滑鼠幾乎沒動，就是點選，改為移動後再點一下放下

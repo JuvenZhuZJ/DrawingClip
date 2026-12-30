@@ -1,9 +1,11 @@
-1.11.2
-96b2439ce74cedc0c4c30975b832ecdb7d74f4e12ba423c03729a29e63103349
+1.12.0
+dcbfcd5a377dff395f40a40f2fe80f82afe3c19d0fdf35b2ef3536fe2786bdd6
+- 眼睛移到紅色叉叉正下方；點了之後圖示會留在畫面上，可以馬上再點一次恢復裁剪
+- 翻轉改用方向相反的雙箭頭圖示，不再像是移動
+- 改善單擊橘色框線的反應
 - 重要修正：圖面有剖面框時，在開新圖檔等對話框中點選按鈕，可能造成 AutoCAD 當掉
-- 改善直接點選橘色框線的判斷
-- 剖面框旁新增眼睛圖示：暫時完整顯示這個框的物件，再點一次恢復裁剪
 ---
+- The eye is now right below the red X, and the icons stay after you click it, so you can switch back at once
+- Flip icons are two arrows pointing in opposite directions, so they no longer look like move arrows
+- Better response to a single click on the orange frame line
 - Important fix: with a section frame in the drawing, clicking a button in a dialog such as New Drawing could crash AutoCAD
-- Better detection of clicks on the orange frame line
-- Eye icon on each section frame: show its objects in full for now, click again to crop

@@ -83,11 +83,11 @@ namespace DrawingClip
         private readonly bool _dragging, _releaseDrops;
         /// <summary>框右上角外側的紅色叉叉。</summary>
         public const int DeleteHandle = 9;
-        /// <summary>FlipHandle + 0..3：各邊外側的綠色箭頭，翻到該側。</summary>
+        /// <summary>FlipHandle + 0..3：各邊外側的翻轉圖示，翻到該側。</summary>
         public const int FlipHandle = 10;
         /// <summary>框左上角外側的移動圖示：物件和框一起移動。</summary>
         public const int MoveHandle = 14;
-        /// <summary>框右下角外側的眼睛：張開為裁剪中，閉上為暫時完整顯示。</summary>
+        /// <summary>叉叉正下方的眼睛：張開為裁剪中，閉上為暫時完整顯示。</summary>
         public const int EyeHandle = 15;
         private readonly bool _paused;
         private readonly Pt _from;
@@ -157,7 +157,13 @@ namespace DrawingClip
         }
 
         private Pt DeletePoint() => OutsideCorner(2);
-        private Pt EyePoint() => OutsideCorner(1);
+        private Pt EyePoint()
+        {
+            Pt x = DeletePoint(), top = _start.HandlePoint(2), bottom = _start.HandlePoint(1);
+            double step = (Pixels(18) + Grip * 2) / top.DistanceXY(bottom);
+            return new Pt(x.X + (bottom.X - top.X) * step, x.Y + (bottom.Y - top.Y) * step);
+        }
+
         private Pt MovePoint() => OutsideCorner(3);
 
         private Pt OutsideCorner(int index)
@@ -212,7 +218,7 @@ namespace DrawingClip
         {
             var options = new JigPromptPointOptions(_dragging
                 ? Tr("\n移到新位置 (可使用目前開啟的物件鎖點)，點一下放下: ", "\nMove to the new position (your running object snaps work) and click: ")
-                : Tr("\n點方塊調整、框內移動、箭頭翻到另一側、十字箭頭連同物件移動、眼睛暫時顯示、叉叉刪除，按 Enter 完成: ", "\nSquares resize, inside moves the frame, arrows flip, four-way arrow moves the objects too, eye shows everything or crops again, X deletes. Press Enter when done: "))
+                : Tr("\n點方塊調整、框內移動、雙箭頭翻到另一側、十字箭頭連同物件移動、眼睛暫時顯示、叉叉刪除，按 Enter 完成: ", "\nSquares resize, inside moves the frame, double arrows flip, four-way arrow moves the objects too, eye shows everything or crops again, X deletes. Press Enter when done: "))
             {
                 UserInputControls = UserInputControls.Accept3dCoordinates
                     | (_dragging ? 0 : UserInputControls.NullResponseAccepted)
@@ -270,7 +276,7 @@ namespace DrawingClip
                 return true;
             }
             for (int i = 0; i < 4; i++)
-                Fill(draw, Handle == FlipHandle + i ? active : _gripColor, GripShapes.Arrow(FlipPoint(i), Outward(i).X, Outward(i).Y, g));
+                Fill(draw, Handle == FlipHandle + i ? active : _gripColor, GripShapes.Flip(FlipPoint(i), Outward(i).X, Outward(i).Y, g));
             Fill(draw, Handle == MoveHandle ? active : _gripColor, GripShapes.FourWay(MovePoint(), g));
             Fill(draw, Handle == EyeHandle ? active : _gripColor, GripShapes.Eye(EyePoint(), g, !_paused));
             Fill(draw, Handle == DeleteHandle ? active : (short)1, GripShapes.Cross(DeletePoint(), g));
