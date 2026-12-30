@@ -1,3 +1,4 @@
+using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
@@ -52,6 +53,7 @@ namespace DrawingClip
 
             // 重選時先顯示完整圖形；未完成 (Esc 或錯誤) 則還原先前狀態
             ClipSession previous = ClipRegistry.Get(doc), next = null;
+            double seconds = 0;
             if (previous != null)
             {
                 ClipRegistry.Set(doc, null);
@@ -66,11 +68,11 @@ namespace DrawingClip
                 if (previous != null || next != null)
                 {
                     ClipRegistry.Set(doc, next ?? previous);
-                    Regen(doc);
+                    seconds = Regen(doc);
                 }
             }
             ed.WriteMessage(next != null
-                ? $"\n已裁剪顯示 {next.Ids.Count} 個物件，窄帶寬度 {next.Band.Width:0.###}。執行 DRAWINGCLIPOFF 還原完整顯示。"
+                ? $"\n已裁剪顯示 {next.Ids.Count} 個物件，顯示範圍 {next.Band.Length:0.###} × {next.Band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。執行 DRAWINGCLIPOFF 還原完整顯示。"
                 : "\n已取消，顯示狀態未變更。");
         }
 
@@ -85,18 +87,55 @@ namespace DrawingClip
                 return;
             }
             ClipRegistry.Set(doc, null);
-            Regen(doc);
-            doc.Editor.WriteMessage("\n已還原完整顯示。");
+            double seconds = Regen(doc);
+            doc.Editor.WriteMessage($"\n已還原完整顯示 (更新畫面 {seconds:0.0} 秒)。");
         }
 
         private static ClipSession Prompt(Document doc, ClipSession previous)
         {
             Editor ed = doc.Editor;
-            PromptSelectionResult selection = ed.GetSelection(new PromptSelectionOptions { MessageForAdding = "\n選取要裁剪顯示的平面圖物件" });
-            if (selection.Status != PromptStatus.OK) return null;
+            PromptSelectionResult selection = ed.GetSelection(new PromptSelectionOptions
+            {
+                MessageForAdding = previous == null ? "\n選取要裁剪顯示的平面圖物件" : "\n選取要裁剪顯示的平面圖物件 (直接按 Enter 沿用上次的物件)",
+            });
+            ObjectId[] ids;
+            if (selection.Status == PromptStatus.OK) ids = selection.Value.GetObjectIds();
+            else if (selection.Status == PromptStatus.Error && previous != null) ids = previous.Ids.Where(id => !id.IsErased).ToArray(); // Enter
+            else return null;
+            if (ids.Length == 0) return null;
 
-            ObjectId[] ids = selection.Value.GetObjectIds();
+            ClipBand band = PromptRange(ed, previous);
+            return band == null ? null : new ClipSession(band, ids);
+        }
 
+        /// <summary>預設以兩個角點框選範圍；選項 L 改用剖切線加總寬度。取消時傳回 null。</summary>
+        private static ClipBand PromptRange(Editor ed, ClipSession previous)
+        {
+            var firstOptions = new PromptPointOptions("\n框選要顯示的範圍，指定第一個角點");
+            firstOptions.Keywords.Add("Line", "L", "剖切線(L)");
+            PromptPointResult first = ed.GetPoint(firstOptions);
+            if (first.Status == PromptStatus.Keyword) return PromptSectionLine(ed, previous);
+            if (first.Status != PromptStatus.OK) return null;
+
+            Matrix3d ucs = ed.CurrentUserCoordinateSystem;
+            while (true)
+            {
+                PromptPointResult corner = ed.GetCorner("\n指定對角點: ", first.Value);
+                if (corner.Status != PromptStatus.OK) return null;
+
+                // 矩形等同以水平中線為剖切線、高度為總寬度的窄帶 (沿目前 UCS 方向)
+                Point3d p = first.Value, q = corner.Value;
+                double width = System.Math.Abs(q.X - p.X), height = System.Math.Abs(q.Y - p.Y), middle = (p.Y + q.Y) / 2;
+                if (width > 1e-6 && height > 1e-6)
+                    return new ClipBand(
+                        EntityGeometry.ToPt(new Point3d(p.X, middle, p.Z).TransformBy(ucs)),
+                        EntityGeometry.ToPt(new Point3d(q.X, middle, p.Z).TransformBy(ucs)), height);
+                ed.WriteMessage("\n範圍的長和寬都必須大於零，請重新指定。");
+            }
+        }
+
+        private static ClipBand PromptSectionLine(Editor ed, ClipSession previous)
+        {
             PromptPointResult first = ed.GetPoint("\n指定剖切線第一點: ");
             if (first.Status != PromptStatus.OK) return null;
 
@@ -118,11 +157,19 @@ namespace DrawingClip
                 widthOptions.UseDefaultValue = true;
             }
             PromptDoubleResult width = ed.GetDistance(widthOptions);
-            return width.Status == PromptStatus.OK ? new ClipSession(doc.Database, new ClipBand(a, b, width.Value), ids) : null;
+            return width.Status == PromptStatus.OK ? new ClipBand(a, b, width.Value) : null;
         }
 
         /// <summary>重生畫面。不把圖元開啟為寫入，因此不影響 DBMOD 與復原紀錄。</summary>
-        internal static void Regen(Document doc)
+        /// <returns>花費秒數。</returns>
+        internal static double Regen(Document doc)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            RegenViewports(doc);
+            return watch.Elapsed.TotalSeconds;
+        }
+
+        private static void RegenViewports(Document doc)
         {
             try
             {

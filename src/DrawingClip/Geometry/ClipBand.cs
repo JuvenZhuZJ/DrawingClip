@@ -10,6 +10,7 @@ namespace DrawingClip.Geometry
     {
         private readonly double _ax, _ay, _ux, _uy, _length, _half;
 
+        public double Length => _length;
         public double Width => _half * 2;
         /// <summary>邊界容差，隨座標大小調整，避免大座標的捨入誤差。</summary>
         public double Tol { get; }

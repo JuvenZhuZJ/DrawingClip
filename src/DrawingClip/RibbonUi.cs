@@ -71,7 +71,7 @@ namespace DrawingClip
         private static RibbonTab CreateTab()
         {
             var source = new RibbonPanelSource { Title = "剖面窄帶顯示" };
-            source.Items.Add(Button("裁剪\n顯示", "DRAWINGCLIP", "clip", "選取平面圖物件，指定剖切線與寬度，只顯示剖切線附近的窄帶。"));
+            source.Items.Add(Button("裁剪\n顯示", "DRAWINGCLIP", "clip", "選取平面圖物件，再框選要顯示的範圍；範圍外的部分暫時隱藏。"));
             source.Items.Add(Button("還原\n顯示", "DRAWINGCLIPOFF", "off", "還原目前圖檔的完整顯示。"));
             source.Items.Add(new RibbonSeparator());
             source.Items.Add(Button("功能\n檢查", "DRAWINGCLIPTEST", "test", "在新的空白圖中建立測試圖形，並檢查外掛功能是否正常。"));

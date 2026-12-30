@@ -78,7 +78,7 @@ namespace DrawingClip
                 CheckFull("裁剪前");
 
                 dbmod = CadApp.GetSystemVariable("DBMOD");
-                ClipRegistry.Set(doc, new ClipSession(db, new ClipBand(new Pt(0, 0), new Pt(160, 0), 20), plan));
+                ClipRegistry.Set(doc, new ClipSession(new ClipBand(new Pt(0, 0), new Pt(160, 0), 20), plan));
                 Refresh();
 
                 Check("裁剪中：直線切點可鎖端點", Snaps("_end", 20, 10, 0, -0.3));

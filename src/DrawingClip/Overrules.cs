@@ -26,8 +26,9 @@ namespace DrawingClip
             try
             {
                 var entity = (Entity)drawable;
-                if (!ClipRegistry.TryGetBand(entity, out ClipBand band)) return base.WorldDraw(drawable, wd);
-                if (!EntityGeometry.TryRead(entity, out ClipPath path)) return DrawWithBoundary(entity, band, wd);
+                if (!ClipRegistry.TryGetSession(entity, out ClipSession session)) return base.WorldDraw(drawable, wd);
+                ClipBand band = session.Band;
+                if (!EntityGeometry.TryRead(entity, out ClipPath path)) return DrawWithBoundary(entity, session, wd);
 
                 ClipResult clip = band.Clip(path);
                 if (clip.FullyVisible) return base.WorldDraw(drawable, wd);
@@ -53,14 +54,14 @@ namespace DrawingClip
         }
 
         /// <summary>圖塊、文字、標註等：交給 AutoCAD 以裁剪邊界切開，機制和 XCLIP 相同。</summary>
-        private bool DrawWithBoundary(Entity entity, ClipBand band, WorldDraw wd)
+        private bool DrawWithBoundary(Entity entity, ClipSession session, WorldDraw wd)
         {
-            switch (Classify(entity, band))
+            switch (session.Classify(entity))
             {
                 case Overlap.Outside: return true; // 不畫，也不需要 ViewportDraw
                 case Overlap.Inside: return base.WorldDraw(entity, wd);
             }
-            using (ClipBoundary boundary = CreateBoundary(band))
+            using (ClipBoundary boundary = CreateBoundary(session.Band))
             {
                 bool pushed = wd.Geometry.PushClipBoundary(boundary);
                 try { return base.WorldDraw(entity, wd); }
@@ -70,28 +71,18 @@ namespace DrawingClip
 
         public override void ViewportDraw(Drawable drawable, ViewportDraw vd)
         {
-            if (!(drawable is Entity entity) || !ClipRegistry.TryGetBand(entity, out ClipBand band)
-                || Classify(entity, band) == Overlap.Inside)
+            if (!(drawable is Entity entity) || !ClipRegistry.TryGetSession(entity, out ClipSession session)
+                || session.Classify(entity) == Overlap.Inside)
             {
                 base.ViewportDraw(drawable, vd);
                 return;
             }
-            using (ClipBoundary boundary = CreateBoundary(band))
+            using (ClipBoundary boundary = CreateBoundary(session.Band))
             {
                 bool pushed = vd.Geometry.PushClipBoundary(boundary);
                 try { base.ViewportDraw(drawable, vd); }
                 finally { if (pushed) vd.Geometry.PopClipBoundary(); }
             }
-        }
-
-        private static Overlap Classify(Entity entity, ClipBand band)
-        {
-            try
-            {
-                Extents3d box = entity.GeometricExtents;
-                return band.Classify(EntityGeometry.ToPt(box.MinPoint), EntityGeometry.ToPt(box.MaxPoint));
-            }
-            catch (System.Exception) { return Overlap.Crossing; } // 例如空圖塊沒有外框
         }
 
         private static ClipBoundary CreateBoundary(ClipBand band)
