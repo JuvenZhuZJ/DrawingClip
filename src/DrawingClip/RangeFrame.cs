@@ -66,6 +66,7 @@ namespace DrawingClip
         public const int FlipHandle = 10;
         private readonly Pt _from;
         private Point3d _cursor;
+        private double _drawnHeight; // 上次繪製時的視圖高度
 
         public ClipBand Result { get; private set; }
         public int Handle { get; private set; }
@@ -170,16 +171,18 @@ namespace DrawingClip
             if (r.Status == PromptStatus.None && !_dragging) Finished = true;
             if (r.Status != PromptStatus.OK) return SamplerStatus.Cancel;
 
+            // 縮放後必須重畫，控制點在螢幕上才會維持相同大小
+            bool zoomed = RangeFrame.ViewHeight() != _drawnHeight;
             bool moved = !r.Value.IsEqualTo(_cursor);
             _cursor = r.Value;
             if (_dragging)
             {
-                if (!moved) return SamplerStatus.NoChange;
+                if (!moved && !zoomed) return SamplerStatus.NoChange;
                 Result = _start.Drag(Handle, _from, Cursor) ?? Result; // 長寬為零時保留上一個
                 return SamplerStatus.OK;
             }
             int handle = Grab(Cursor, out _);
-            if (handle == Handle) return SamplerStatus.NoChange;
+            if (handle == Handle && !zoomed) return SamplerStatus.NoChange;
             Handle = handle;
             return SamplerStatus.OK;
         }
@@ -187,7 +190,8 @@ namespace DrawingClip
         protected override bool WorldDraw(WorldDraw draw)
         {
             Pt[] c = Result.Corners();
-            double size = RangeFrame.ViewHeight() * 0.008;
+            _drawnHeight = RangeFrame.ViewHeight();
+            double size = _drawnHeight * 0.008;
             for (int i = 0; i < 4; i++)
             {
                 draw.SubEntityTraits.Color = Handle == 8 || Handle == 4 + i ? HotColor : RangeFrame.FrameColor;
