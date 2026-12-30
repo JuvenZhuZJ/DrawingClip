@@ -20,12 +20,15 @@ namespace DrawingClip.Geometry
         /// <summary>邊中點的長方形掣點，長邊沿著框線，同聚合線的中點掣點。</summary>
         public static Pt[] Edge(Pt p, double dx, double dy, double g) => Bar(p, dx, dy, -1.7 * g, 1.7 * g, 0.6 * g);
 
-        /// <summary>翻轉圖示：對稱軸兩側各一個朝外的箭頭。(dx, dy) 為翻轉方向，軸與框邊平行。</summary>
+        /// <summary>翻轉圖示：並排、方向相反的兩個箭頭。(dx, dy) 為翻轉方向。</summary>
         public static IEnumerable<Pt[]> Flip(Pt p, double dx, double dy, double g)
         {
-            yield return Bar(p, -dy, dx, -1.6 * g, 1.6 * g, 0.14 * g);
             foreach (int s in new[] { 1, -1 })
-                yield return new[] { At(p, s * dx, s * dy, 0.55 * g, -1.15 * g), At(p, s * dx, s * dy, 2 * g, 0), At(p, s * dx, s * dy, 0.55 * g, 1.15 * g) };
+            {
+                Pt o = At(p, s * dx, s * dy, 0, 0.68 * g); // 反向時偏到另一邊
+                yield return Bar(o, s * dx, s * dy, -0.75 * g, 1.1 * g, 0.42 * g);
+                yield return new[] { At(o, s * dx, s * dy, 1.1 * g, -g), At(o, s * dx, s * dy, 2.2 * g, 0), At(o, s * dx, s * dy, 1.1 * g, g) };
+            }
         }
 
         public static IEnumerable<Pt[]> FourWay(Pt p, double g)
