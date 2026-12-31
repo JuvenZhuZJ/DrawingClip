@@ -114,11 +114,25 @@ namespace DrawingClip.Geometry
             return new ClipBand(new Pt(a.X + dx, a.Y + dy), new Pt(b.X + dx, b.Y + dy), Width);
         }
 
-        /// <summary>沿一條邊翻到另一側；大小不變。edge 0-3 依序為下、右、上、左 (框的局部方向)。</summary>
-        public ClipBand Flip(int edge)
+        /// <summary>
+        /// 反轉：以一條邊為切線，改為保留另一側的全部，直到 points (物件的外框點) 的盡頭；切線和另一方向的範圍不變。
+        /// edge 0-3 依序為下、右、上、左 (框的局部方向)。那一側沒有東西時傳回 null。
+        /// </summary>
+        public ClipBand Flip(int edge, IReadOnlyList<Pt> points, double marginRatio = 0.02)
         {
-            double du = edge == 1 ? _length : edge == 3 ? -_length : 0, dv = edge == 0 ? -Width : edge == 2 ? Width : 0;
-            return new ClipBand(At(du, dv), At(_length + du, dv), Width);
+            bool alongU = edge == 1 || edge == 3;
+            double sign = edge == 1 || edge == 2 ? 1 : -1, near = edge == 1 ? _length : edge == 3 ? 0 : _half, far = double.MinValue;
+            // 距離一律以朝外為正
+            foreach (Pt p in points) far = Math.Max(far, sign * (alongU ? U(p) : V(p)));
+            if (points.Count == 0 || far - near <= Tol) return null;
+            double depth = (far - near) * (1 + marginRatio);
+            if (!alongU)
+            {
+                double middle = sign * (near + depth / 2);
+                return new ClipBand(At(0, middle), At(_length, middle), depth);
+            }
+            double u0 = edge == 1 ? _length : -depth;
+            return new ClipBand(At(u0, 0), At(u0 + depth, 0), Width);
         }
 
         /// <summary>最靠近 p 的邊。</summary>

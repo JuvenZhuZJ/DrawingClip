@@ -145,7 +145,7 @@ namespace DrawingClip
             ClipRegistry.Set(doc, frames, null, frame);
             try
             {
-                band = Adjust(ed, frame.Band, frame.Paused, () =>
+                band = Adjust(ed, frame.Band, frame.Paused, Flipper(ed, frames, frame), () =>
                 {
                     if (suspended || frame.Paused) return;
                     suspended = true;
@@ -187,7 +187,27 @@ namespace DrawingClip
                 : Tr($"\n剖面框範圍 {band.Length:0.###} × {band.Width:0.###} (更新畫面 {seconds:0.0} 秒)。", $"\nSection frame range {band.Length:0.###} x {band.Width:0.###} (display updated in {seconds:0.0} s)."));
         }
 
-        /// <summary>將剖面框沿點選的邊翻到另一側，物件不變。</summary>
+        /// <summary>反轉的計算方式；物件外框在第一次反轉時才讀取。那一側沒有東西時提示並傳回原範圍。</summary>
+        private static System.Func<ClipBand, int, ClipBand> Flipper(Editor ed, IReadOnlyList<ClipFrame> frames, ClipFrame frame)
+        {
+            List<Pt> points = null;
+            return (band, edge) =>
+            {
+                if (points == null)
+                {
+                    // 建立時已被較早的框裁剪的物件，只算較早的框內看得見的部分；其餘為完整外框
+                    Dictionary<ObjectId, ClipRegion> regions = ClipSession.RegionsOf(frames.TakeWhile(f => f != frame));
+                    foreach (ObjectId id in regions.Keys.Where(id => !frame.Exclusive.Contains(id)).ToArray()) regions.Remove(id);
+                    ObjectId[] ids = frame.Ids.Where(id => !id.IsErased).ToArray();
+                    points = ExtentsOf(ref ids, regions);
+                }
+                ClipBand flipped = band.Flip(edge, points, frame.Exclusive.Count > 0 ? 0.0005 : 0.02);
+                if (flipped == null) ed.WriteMessage(Tr("\n這一側沒有此剖面框的其他物件，請改選切線那一邊。", "\nThis frame has nothing more on that side. Choose the edge along the cut."));
+                return flipped ?? band;
+            };
+        }
+
+        /// <summary>以點選的邊為切線，改為保留另一側的全部；物件不變。</summary>
         [CommandMethod("DRAWINGCLIPFLIP", Flags)]
         public static void Flip()
         {
@@ -197,14 +217,16 @@ namespace DrawingClip
             IReadOnlyList<ClipFrame> frames = ClipRegistry.Frames(doc);
             ClipFrame frame = PickFrame(ed, frames, Tr("反轉", "flip"));
             if (frame == null) return;
-            PromptPointResult r = ed.GetPoint(Tr("\n往哪一側翻？點選該側的框邊: ", "\nFlip to which side? Click the frame edge on that side: "));
+            PromptPointResult r = ed.GetPoint(Tr("\n點選作為切線的框邊，改為顯示該邊另一側的全部: ", "\nClick the frame edge along the cut to show everything on its other side: "));
             if (r.Status != PromptStatus.OK) return;
 
             int edge = frame.Band.NearestEdge(EntityGeometry.ToPt(r.Value.TransformBy(ed.CurrentUserCoordinateSystem)));
-            ClipRegistry.Set(doc, frames.Select(f => f == frame ? f.With(f.Band.Flip(edge)) : f).ToArray());
+            ClipBand flipped = Flipper(ed, frames, frame)(frame.Band, edge);
+            if (flipped == frame.Band) return;
+            ClipRegistry.Set(doc, frames.Select(f => f == frame ? f.With(flipped) : f).ToArray());
             FrameHistory.Record(doc);
             double seconds = Regen(doc);
-            ed.WriteMessage(Tr($"\n剖面框已翻到另一側 (更新畫面 {seconds:0.0} 秒)。再點一次相對的邊可翻回。", $"\nSection frame flipped (display updated in {seconds:0.0} s). Flip across the opposite edge to go back."));
+            ed.WriteMessage(Tr($"\n剖面框已反轉，顯示切線另一側的全部 (更新畫面 {seconds:0.0} 秒)。對同一條切線再反轉一次即可翻回。", $"\nSection frame flipped to show everything on the other side of the cut (display updated in {seconds:0.0} s). Flip across the same line to go back."));
         }
 
         /// <summary>將漏選的物件加入剖面框；已在裁剪中的物件則說明狀態，方便找出沒被裁掉的原因。</summary>
@@ -430,9 +452,10 @@ namespace DrawingClip
         }
 
         /// <summary>顯示可拖動的框，直到按 Enter 確認。按 Esc 或刪除時傳回 null。</summary>
+        /// <param name="flip">沿某條邊反轉。</param>
         /// <param name="beforeDrag">每次開始拖動前呼叫。</param>
         /// <param name="action">點了叉叉、眼睛或移動圖示時，為該控制點的編號。</param>
-        private static ClipBand Adjust(Editor ed, ClipBand band, bool paused, System.Action beforeDrag, out int action)
+        private static ClipBand Adjust(Editor ed, ClipBand band, bool paused, System.Func<ClipBand, int, ClipBand> flip, System.Action beforeDrag, out int action)
         {
             action = -1;
             var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -453,7 +476,7 @@ namespace DrawingClip
                 }
                 if (pick.Handle >= RangeJig.FlipHandle)
                 {
-                    band = band.Flip(pick.Handle - RangeJig.FlipHandle);
+                    band = flip(band, pick.Handle - RangeJig.FlipHandle);
                     continue;
                 }
                 GetCursorPos(out ScreenPoint down);

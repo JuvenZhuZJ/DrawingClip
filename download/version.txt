@@ -1,7 +1,7 @@
-1.15.0
-25ca75099273786113cc9d220bd50fa2468077de2374d661125809eac0b889f5
-- 新增、隱藏、顯示、刪除剖面框，以及剖面框跟著物件移動時，盡可能只重畫有變的物件，不再重生整張圖
-- 功能區移除「調整範圍」和單一「還原顯示」按鈕：直接點框線即可調整，點紅色叉叉刪除。「全部還原」改為獨立按鈕
+1.15.1
+58e73f194d098b234b439b74038c2df43a74d098fef2512385b7107f652fcec8
+- 修正反轉：點選的框邊作為切線保持不動，改為顯示另一側的全部，不再只有原框的大小
+- 新增、隱藏、顯示、刪除剖面框，以及剖面框跟著物件移動時，盡可能只重畫有變的物件 (1.15.0)
 ---
-- Creating, hiding, showing and deleting a frame, and a frame following moved objects, now redraw only the objects that changed where possible, instead of the whole drawing
-- Removed the Adjust Range and single Remove Frame buttons: click a frame line to adjust it, or its red X to delete it. Remove All is now its own button
+- Fixed Flip: the edge you click stays as the cut and everything on its other side is shown, not just an area the size of the old frame
+- Creating, hiding, showing, deleting and moving a frame redraw only the objects that changed where possible (1.15.0)

@@ -87,7 +87,7 @@ namespace DrawingClip
         {
             var source = new RibbonPanelSource { Title = Tr("剖面框", "Section Frame") };
             source.Items.Add(Setup(new RibbonButton(), Tr("新增\n剖面框", "New\nFrame"), "DRAWINGCLIP", "clip", Tr("選取平面圖物件，點一下定出水平或垂直切線，再點選要保留的一側；另一側暫時隱藏。一張圖可以有多個剖面框。", "Select plan objects, place a horizontal or vertical cutting line, then click the side to keep. The other side is hidden temporarily. A drawing can have several frames.")));
-            source.Items.Add(Setup(new RibbonButton(), Tr("反轉", "Flip"), "DRAWINGCLIPFLIP", "flip", Tr("將剖面框沿點選的邊翻到另一側，裁剪的物件不變。", "Flip the section frame across the edge you click. The cropped objects stay the same.")));
+            source.Items.Add(Setup(new RibbonButton(), Tr("反轉", "Flip"), "DRAWINGCLIPFLIP", "flip", Tr("以點選的框邊為切線，改為顯示另一側的全部。", "Show everything on the other side of the frame edge you click.")));
             source.Items.Add(Setup(new RibbonButton(), Tr("加入\n物件", "Add\nObjects"), "DRAWINGCLIPADD", "add", Tr("有線條沒被裁掉時使用：選取它，加入剖面框。", "Use this when a line was not cropped: select it to add it to a section frame.")));
 
             source.Items.Add(Setup(new RibbonButton(), Tr("暫時\n顯示", "Show\nAll"), "DRAWINGCLIPTOGGLE", "toggle", Tr("暫時完整顯示所有物件，再按一次恢復裁剪。期間整批移動物件，剖面框會跟著移動。", "Show all objects in full for now. Click again to resume cropping. If you move the objects together meanwhile, the frame follows.")));

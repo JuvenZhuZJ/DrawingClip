@@ -142,11 +142,17 @@ public class ClipTests
     [Fact]
     public void FlipMovesToTheOtherSideOfAnEdge()
     {
-        Box(Band.Flip(0), 0, -30, 100, -10); Box(Band.Flip(1), 100, -10, 200, 10);
-        Box(Band.Flip(2), 0, 10, 100, 30); Box(Band.Flip(3), -100, -10, 0, 10);
-        Box(Band.Flip(2).Flip(0), 0, -10, 100, 10);
+        // 物件範圍 (-300,-60)-(500,90)；切線不動，延伸到物件盡頭，另一方向不變
+        Pt[] all = { new(-300, -60), new(500, 90) };
+        Box(Band.Flip(0, all, 0), 0, -60, 100, -10); Box(Band.Flip(1, all, 0), 100, -10, 500, 10);
+        Box(Band.Flip(2, all, 0), 0, 10, 100, 90); Box(Band.Flip(3, all, 0), -300, -10, 0, 10);
+        Box(Band.Flip(1, all, 0.02), 100, -10, 508, 10); // 邊距只加在盡頭，不越過切線
+        Box(Band.Flip(1, all, 0).Flip(3, all, 0), -300, -10, 100, 10); // 對同一條切線翻回
+        Assert.Null(Band.Flip(1, new Pt[] { new(-300, 0), new(100, 0) })); Assert.Null(Band.Flip(1, new Pt[0]));
         var d = new ClipBand(new(0, 0), new(100, 100), 20); // 斜框：共用的邊不動
-        Near(d.Corners()[3].X, d.Corners()[3].Y, d.Flip(2).Corners()[0]); Near(d.Corners()[2].X, d.Corners()[2].Y, d.Flip(2).Corners()[1]);
+        ClipBand e = d.Flip(2, new Pt[] { new(-200, 200) }, 0);
+        Near(d.Corners()[3].X, d.Corners()[3].Y, e.Corners()[0]); Near(d.Corners()[2].X, d.Corners()[2].Y, e.Corners()[1]);
+        Assert.Equal(Math.Sqrt(80000) - 10, e.Width, 6);
         Assert.Equal(new[] { 0, 1, 2, 3 }, new Pt[] { new(50, -40), new(130, 0), new(50, 9), new(1, 0) }.Select(Band.NearestEdge));
     }
 

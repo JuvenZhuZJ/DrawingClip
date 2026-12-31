@@ -49,7 +49,7 @@ namespace DrawingClip
 
         public readonly IReadOnlyList<ClipFrame> Frames;
         /// <summary>每個被裁剪物件的可見範圍。同一物件屬於多個剖面框時取聯集。</summary>
-        public readonly Dictionary<ObjectId, ClipRegion> Regions = new Dictionary<ObjectId, ClipRegion>();
+        public readonly Dictionary<ObjectId, ClipRegion> Regions;
         /// <summary>每個物件最近一次的繪製結果，供「加入物件」說明為何沒有被裁剪。</summary>
         public readonly Dictionary<ObjectId, string> DrawLog = new Dictionary<ObjectId, string>();
 
@@ -67,15 +67,21 @@ namespace DrawingClip
             Frames = frames.ToArray();
             _blockExtents = previous?._blockExtents ?? new Dictionary<ObjectId, KeyValuePair<Matrix3d, Extents3d>>();
 
+            foreach (ClipFrame f in Frames)
+                if (f != editing) _outlines.Add(new RangeFrame(f.Band, f.Paused));
+            Regions = RegionsOf(Frames, suspended);
+        }
+
+        /// <summary>這些剖面框共同產生的可見範圍。</summary>
+        public static Dictionary<ObjectId, ClipRegion> RegionsOf(IEnumerable<ClipFrame> frames, IEnumerable<ObjectId> suspended = null)
+        {
             // 暫時顯示的框：它的物件一律完整顯示，即使也屬於其他框
             var full = new HashSet<ObjectId>(suspended ?? new ObjectId[0]);
-            foreach (ClipFrame f in Frames)
+            foreach (ClipFrame f in frames)
                 if (f.Paused) full.UnionWith(f.Ids);
 
             var bands = new Dictionary<ObjectId, List<ClipBand>>();
-            foreach (ClipFrame f in Frames)
-            {
-                if (f != editing) _outlines.Add(new RangeFrame(f.Band, f.Paused));
+            foreach (ClipFrame f in frames)
                 foreach (ObjectId id in f.Ids)
                 {
                     if (full.Contains(id)) continue;
@@ -83,8 +89,7 @@ namespace DrawingClip
                     if (!bands.TryGetValue(id, out List<ClipBand> list)) bands[id] = list = new List<ClipBand>();
                     list.Add(f.Band);
                 }
-            }
-            foreach (var pair in bands) Regions[pair.Key] = new ClipRegion(pair.Value.ToArray());
+            return bands.ToDictionary(p => p.Key, p => new ClipRegion(p.Value.ToArray()));
         }
 
         /// <summary>游標停在框線上時變紅，表示可以點選；null 為全部恢復原色。</summary>
